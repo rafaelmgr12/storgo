@@ -31,8 +31,10 @@ func NewObjectStore(root string) *ObjectStore {
 	return &ObjectStore{root: root}
 }
 
-// Put stores r in a temporary file, then publishes it without replacing an
+// Put streams r into a temporary file and publishes it without replacing an
 // existing object. It returns the lowercase hexadecimal SHA-256 identifier.
+// If an object already exists at that identifier, Put verifies its integrity
+// and returns ErrIntegrity if it is not a regular file or its content differs.
 func (s *ObjectStore) Put(r io.Reader) (string, error) {
 	if err := os.MkdirAll(s.root, 0755); err != nil {
 		return "", fmt.Errorf("create store root: %w", err)
@@ -60,8 +62,20 @@ func (s *ObjectStore) Put(r io.Reader) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return "", fmt.Errorf("create object directory: %w", err)
 	}
-	if err := os.Link(f.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
-		return "", fmt.Errorf("publish object: %w", err)
+	if err := os.Link(f.Name(), path); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return "", fmt.Errorf("publish object: %w", err)
+		}
+		info, statErr := os.Lstat(path)
+		if statErr != nil {
+			return "", fmt.Errorf("inspect existing object: %w", statErr)
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("%w: %s is not a regular file", ErrIntegrity, id)
+		}
+		if err := s.Verify(id); err != nil {
+			return "", fmt.Errorf("verify existing object: %w", err)
+		}
 	}
 	return id, nil
 }
@@ -82,7 +96,9 @@ func (s *ObjectStore) objectPath(id string) string {
 	return filepath.Join(s.root, "objects", id[:2], id)
 }
 
-// Get opens an object. The caller must close the returned reader.
+// Get opens an object without verifying its content. The caller must close the
+// returned reader. Invalid identifiers and missing objects return
+// ErrInvalidObjectID and ErrObjectNotFound, respectively.
 func (s *ObjectStore) Get(id string) (io.ReadCloser, error) {
 	if !validObjectID(id) {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidObjectID, id)
@@ -97,7 +113,8 @@ func (s *ObjectStore) Get(id string) (io.ReadCloser, error) {
 	return f, nil
 }
 
-// Verify checks whether the object's contents match its identifier.
+// Verify streams the object and returns ErrIntegrity if its contents do not
+// match its identifier. It returns the same identifier and lookup errors as Get.
 func (s *ObjectStore) Verify(id string) error {
 	r, err := s.Get(id)
 	if err != nil {
