@@ -22,6 +22,14 @@ func NewHandler(n *node.Node) http.Handler {
 			respond(w, http.StatusOK, map[string]string{"status": "ok", "node_id": n.ID})
 			return
 		}
+		if r.URL.Path == "/ready" && r.Method == http.MethodGet {
+			if err := n.Ready(); err != nil {
+				failure(w, http.StatusServiceUnavailable, "node not ready")
+				return
+			}
+			respond(w, http.StatusOK, map[string]string{"status": "ready"})
+			return
+		}
 		if r.URL.Path == "/objects" && r.Method == http.MethodPost {
 			id, err := n.Put(http.MaxBytesReader(w, r.Body, maxUpload))
 			if err != nil {

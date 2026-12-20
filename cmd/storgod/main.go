@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -60,7 +61,8 @@ func serve(args []string, out io.Writer) error {
 		return err
 	}
 	defer n.Close()
-	s := &http.Server{Addr: *api, Handler: httpapi.NewHandler(n), ReadHeaderTimeout: 5 * time.Second}
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	s := &http.Server{Addr: *api, Handler: httpapi.Observe(httpapi.NewHandler(n), logger), ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	done := make(chan error, 1)
