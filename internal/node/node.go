@@ -23,15 +23,16 @@ const operationTimeout = 30 * time.Second
 // authenticated; use only on a trusted network. Automatic discovery and repair
 // are not provided.
 type Node struct {
-	ID          string
-	root        string
-	store       *store.ObjectStore
-	listener    net.Listener
-	mu          sync.Mutex
-	connections map[net.Conn]struct{}
-	closed      bool
-	wg          sync.WaitGroup
-	slots       chan struct{}
+	ID            string
+	root          string
+	store         *store.ObjectStore
+	listener      net.Listener
+	mu            sync.Mutex
+	connections   map[net.Conn]struct{}
+	closed        bool
+	acceptStopped bool
+	wg            sync.WaitGroup
+	slots         chan struct{}
 }
 
 // New starts a node listening on addr. Close it when no longer needed.
@@ -52,8 +53,28 @@ func New(root, addr string) (*Node, error) {
 
 func (n *Node) Addr() string { return n.listener.Addr().String() }
 
+// Ready reports whether the node is open and its data directory is available.
+// It does not check peer availability or guarantee that writes will succeed.
+func (n *Node) Ready() error {
+	n.mu.Lock()
+	closed := n.closed || n.acceptStopped
+	n.mu.Unlock()
+	if closed {
+		return errors.New("node closed")
+	}
+	info, err := os.Stat(n.root)
+	if err != nil {
+		return fmt.Errorf("node data directory: %w", err)
+	}
+	if !info.IsDir() {
+		return errors.New("node data path is not a directory")
+	}
+	return nil
+}
+
 func (n *Node) accept() {
 	defer n.wg.Done()
+	defer func() { n.mu.Lock(); n.acceptStopped = true; n.mu.Unlock() }()
 	for {
 		c, err := n.listener.Accept()
 		if err != nil {
