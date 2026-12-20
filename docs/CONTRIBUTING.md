@@ -28,20 +28,20 @@ Thank you for considering contributing to Storgo, a decentralized, content-addre
    - Run the following to install dependencies:
 
      ```bash
-     go mod tidy
+     make deps
      ```
 
 5. **Build and Test**:
    - Build the project:
 
      ```bash
-     go build ./...
+     make build
      ```
 
    - Run the tests to verify everything is working correctly:
 
      ```bash
-     go test ./...
+     make check
      ```
 
 ## Contribution Guidelines
@@ -74,7 +74,7 @@ When you're ready to submit your contribution, follow these steps:
    - Run the existing test suite and, if needed, write new tests for the code you've added:
 
      ```bash
-     go test ./...
+     make check
      ```
 
 4. **Commit Your Changes**:
@@ -102,17 +102,17 @@ Please adhere to the following coding standards when contributing:
 - Follow the standard Go formatting with `gofmt`.
 - Keep functions small and focused. Split large functions into smaller, reusable units when possible.
 - Write comments where necessary to clarify the purpose of complex code.
-  
+
 ### 4. Testing
 
 - Ensure your contribution has adequate test coverage.
 - Write unit tests for new code or features.
-- Make sure tests pass by running `go test ./...`.
+- Make sure tests pass by running `make check`.
 
 ## Additional Notes
 
 - **Be Respectful**: Storgo is a community-driven project, and we value constructive feedback. Be respectful in your communication and code reviews.
-  
+
 - **Stay Up-to-Date**: Before starting work on a new feature or bug fix, ensure your branch is up-to-date with the latest changes from the `master` branch:
 
   ```bash
@@ -121,7 +121,7 @@ Please adhere to the following coding standards when contributing:
   git merge upstream/master
   ```
 
-- **License**: By contributing to Storgo, you agree that your contributions will be licensed under the project's [MIT License](LICENSE).
+- **License**: By contributing to Storgo, you agree that your contributions will be licensed under the project's [MIT License](../LICENSE).
 
 ---
 

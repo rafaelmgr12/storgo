@@ -1,7 +1,6 @@
+# Original roadmap (archived)
 
-# Roadmap for Storgo
-
-Storgo is a fully distributed, content-addressable, decentralized file storage system. Below is an extended roadmap to guide the development and improvement of the system.
+This historical list records early ideas. See the [current roadmap](ROADMAP.md) for priorities and progress.
 
 ## 1. Configuration Management
 
@@ -55,7 +54,7 @@ Storgo is a fully distributed, content-addressable, decentralized file storage s
   - Implement mechanisms to prevent duplication of files (deduplication) by storing files only once and referencing them by their hash.
   - **New**: Add support for different storage backends (local filesystem, S3, Azure Blob Storage, IPFS).
   - **New**: Implement chunking of large files into smaller pieces for efficient storage and transfer across nodes.
-  
+
 ## 7. Data Encryption and Security
 
 - [ ] **Add End-to-End Encryption**
@@ -78,14 +77,14 @@ Storgo is a fully distributed, content-addressable, decentralized file storage s
   - Add support for parallel uploads and downloads to speed up data transfer between nodes.
   - **New**: Implement compression algorithms (such as Gzip or Brotli) to reduce the size of files before transfer.
   - **New**: Use connection pooling and caching to optimize communication between nodes and clients.
-  
+
 ## 10. Monitoring and Logging
 
 - [ ] **Implement Centralized Logging**
   - Add centralized logging to gather logs from all distributed nodes in one location for easier debugging and system monitoring.
   - **New**: Integrate tools like `Prometheus` and `Grafana` for real-time monitoring of the system’s performance.
   - **New**: Implement alerts for key performance metrics (e.g., node downtime, file transfer failures, replication status).
-  
+
 ## 11. Governance and Incentives (Optional for Decentralized Systems)
 
 - [ ] **Implement a Governance Model**
