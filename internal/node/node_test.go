@@ -2,6 +2,8 @@ package node
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net"
 	"strings"
@@ -64,6 +66,88 @@ func TestNodesReplicateFetchAndRestart(t *testing.T) {
 	if err := c.Fetch(ctx, b.Addr(), strings.Repeat("a", 64)); err == nil {
 		t.Fatal("missing object accepted")
 	}
+}
+
+func TestFetchRejectsTruncatedObject(t *testing.T) {
+	n, err := New(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	sum := sha256.Sum256([]byte("complete"))
+	id := hex.EncodeToString(sum[:])
+	done := make(chan error, 1)
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			done <- err
+			return
+		}
+		defer c.Close()
+		if _, err := readMessage(c); err != nil {
+			done <- err
+			return
+		}
+		if err := writeMessage(c, message{Type: "object", ID: id, Size: 8}); err != nil {
+			done <- err
+			return
+		}
+		_, err = io.WriteString(c, "short")
+		done <- err
+	}()
+	if err := n.Fetch(context.Background(), l.Addr().String(), id); err == nil {
+		t.Fatal("truncated object accepted")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Get(id); err == nil {
+		t.Fatal("partial object was published")
+	}
+}
+
+func TestCancellationInterruptsPeerRead(t *testing.T) {
+	n, err := New(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ready := make(chan struct{})
+	finish := make(chan struct{})
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			close(ready)
+			return
+		}
+		defer c.Close()
+		close(ready)
+		<-finish
+	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() { _, err := n.PeerID(ctx, l.Addr().String()); result <- err }()
+	<-ready
+	cancel()
+	select {
+	case err := <-result:
+		if err == nil {
+			t.Error("expected cancellation error")
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("operation did not stop")
+	}
+	close(finish)
 }
 
 func TestNodeRejectsWrongHash(t *testing.T) {
