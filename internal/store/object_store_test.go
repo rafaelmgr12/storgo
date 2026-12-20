@@ -135,7 +135,10 @@ func TestObjectStoreConcurrentPut(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range ids {
 		wg.Add(1)
-		go func(i int) { defer wg.Done(); ids[i], errs[i] = s.Put(strings.NewReader("same content")) }(i)
+		go func(i int) {
+			defer wg.Done()
+			ids[i], errs[i] = NewObjectStore(s.root).Put(strings.NewReader("same content"))
+		}(i)
 	}
 	wg.Wait()
 	for i := range ids {
@@ -149,6 +152,47 @@ func TestObjectStoreConcurrentPut(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Dir(s.objectPath(ids[0])))
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("objects: %d, %v", len(entries), err)
+	}
+}
+
+type blockedReader struct {
+	started chan struct{}
+	resume  chan struct{}
+	step    int
+}
+
+func (r *blockedReader) Read(p []byte) (int, error) {
+	if r.step == 0 {
+		r.step++
+		return copy(p, "part"), nil
+	}
+	if r.step == 1 {
+		r.step++
+		close(r.started)
+		<-r.resume
+		return copy(p, "ial"), nil
+	}
+	return 0, io.EOF
+}
+
+func TestObjectStoreDoesNotPublishPartialObject(t *testing.T) {
+	s := NewObjectStore(t.TempDir())
+	r := &blockedReader{started: make(chan struct{}), resume: make(chan struct{})}
+	done := make(chan error, 1)
+	go func() { _, err := s.Put(r); done <- err }()
+	<-r.started
+	sum := sha256.Sum256([]byte("partial"))
+	id := hex.EncodeToString(sum[:])
+	_, err := s.Get(id)
+	close(r.resume)
+	if putErr := <-done; putErr != nil {
+		t.Fatal(putErr)
+	}
+	if !errors.Is(err, ErrObjectNotFound) {
+		t.Fatalf("partial object visible: %v", err)
+	}
+	if err := s.Verify(id); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -35,7 +35,9 @@ func NewObjectStore(root string) *ObjectStore {
 // existing object. It returns the lowercase hexadecimal SHA-256 identifier.
 // If an object already exists at that identifier, Put verifies its integrity
 // and returns ErrIntegrity if it is not a regular file or its content differs.
-func (s *ObjectStore) Put(r io.Reader) (string, error) {
+// A cleanup failure is returned along with any earlier error. An object may
+// already have been published when a cleanup error is returned.
+func (s *ObjectStore) Put(r io.Reader) (id string, resultErr error) {
 	if err := os.MkdirAll(s.root, 0755); err != nil {
 		return "", fmt.Errorf("create store root: %w", err)
 	}
@@ -43,7 +45,11 @@ func (s *ObjectStore) Put(r io.Reader) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("create temporary object: %w", err)
 	}
-	defer os.Remove(f.Name())
+	defer func() {
+		if err := os.Remove(f.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("remove temporary object: %w", err))
+		}
+	}()
 	defer f.Close()
 
 	h := sha256.New()
@@ -57,7 +63,7 @@ func (s *ObjectStore) Put(r io.Reader) (string, error) {
 		return "", fmt.Errorf("close object: %w", err)
 	}
 
-	id := hex.EncodeToString(h.Sum(nil))
+	id = hex.EncodeToString(h.Sum(nil))
 	path := s.objectPath(id)
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return "", fmt.Errorf("create object directory: %w", err)
