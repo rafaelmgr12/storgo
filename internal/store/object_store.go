@@ -12,9 +12,10 @@ import (
 )
 
 var (
-	ErrInvalidObjectID = errors.New("invalid object ID")
-	ErrObjectNotFound  = errors.New("object not found")
-	ErrIntegrity       = errors.New("object integrity check failed")
+	ErrInvalidObjectSize = errors.New("invalid object size")
+	ErrInvalidObjectID   = errors.New("invalid object ID")
+	ErrObjectNotFound    = errors.New("object not found")
+	ErrIntegrity         = errors.New("object integrity check failed")
 )
 
 // ObjectStore stores immutable objects addressed by the SHA-256 of their bytes.
@@ -38,7 +39,30 @@ func NewObjectStore(root string) *ObjectStore {
 // and returns ErrIntegrity if it is not a regular file or its content differs.
 // A cleanup failure is returned along with any earlier error. An object may
 // already have been published when a cleanup error is returned.
-func (s *ObjectStore) Put(r io.Reader) (id string, resultErr error) {
+func (s *ObjectStore) Put(r io.Reader) (string, error) {
+	return s.publish(r, nil, syncDirectories)
+}
+
+type expectation struct {
+	id   string
+	size int64
+}
+
+// PutVerified consumes exactly size bytes from src without closing it.
+// Only a matching digest may be published. As with Put, a late sync or
+// cleanup failure may leave a complete object visible.
+func (s *ObjectStore) PutVerified(id string, size int64, src io.Reader) error {
+	if !validObjectID(id) {
+		return fmt.Errorf("%w: %q", ErrInvalidObjectID, id)
+	}
+	if size < 0 {
+		return ErrInvalidObjectSize
+	}
+	_, err := s.publish(src, &expectation{id, size}, syncDirectories)
+	return err
+}
+
+func (s *ObjectStore) publish(r io.Reader, want *expectation, syncDirs func(string) error) (id string, resultErr error) {
 	if err := os.MkdirAll(s.root, 0755); err != nil {
 		return "", fmt.Errorf("create store root: %w", err)
 	}
@@ -51,20 +75,40 @@ func (s *ObjectStore) Put(r io.Reader) (id string, resultErr error) {
 			resultErr = errors.Join(resultErr, fmt.Errorf("remove temporary object: %w", err))
 		}
 	}()
-	defer f.Close()
+	closed := false
+	defer func() {
+		if !closed {
+			if err := f.Close(); err != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("close temporary object: %w", err))
+			}
+		}
+	}()
 
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(f, h), r); err != nil {
+	if want != nil {
+		r = io.LimitReader(r, want.size)
+	}
+	n, err := io.Copy(io.MultiWriter(f, h), r)
+	if err != nil {
 		return "", fmt.Errorf("write object: %w", err)
+	}
+	id = hex.EncodeToString(h.Sum(nil))
+	if want != nil {
+		if n != want.size {
+			return "", fmt.Errorf("receive object: %w", io.ErrUnexpectedEOF)
+		}
+		if id != want.id {
+			return "", fmt.Errorf("%w: incoming digest mismatch", ErrIntegrity)
+		}
 	}
 	if err := f.Sync(); err != nil {
 		return "", fmt.Errorf("sync object: %w", err)
 	}
+	closed = true
 	if err := f.Close(); err != nil {
 		return "", fmt.Errorf("close object: %w", err)
 	}
 
-	id = hex.EncodeToString(h.Sum(nil))
 	path := s.objectPath(id)
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return "", fmt.Errorf("create object directory: %w", err)
@@ -84,7 +128,7 @@ func (s *ObjectStore) Put(r io.Reader) (id string, resultErr error) {
 			return "", fmt.Errorf("verify existing object: %w", err)
 		}
 	}
-	if err := syncDirectories(filepath.Dir(path)); err != nil {
+	if err := syncDirs(filepath.Dir(path)); err != nil {
 		return "", fmt.Errorf("sync object directories: %w", err)
 	}
 	return id, nil
@@ -116,7 +160,7 @@ func syncDirectories(dir string) error {
 }
 
 // Cleanup removes abandoned temporary objects. The caller must ensure no Put
-// operations are active in any process using this root while cleanup runs.
+// or PutVerified operations are active in any process using this root while cleanup runs.
 func (s *ObjectStore) Cleanup() error {
 	entries, err := os.ReadDir(s.root)
 	if errors.Is(err, os.ErrNotExist) {
