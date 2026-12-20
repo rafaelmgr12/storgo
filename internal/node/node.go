@@ -141,9 +141,7 @@ func (n *Node) serve(c net.Conn) {
 		}
 		_ = writeMessage(c, message{Type: "ok", NodeID: n.ID, ID: m.ID})
 	case "get":
-		if err := n.sendObject(c, m.ID); err != nil {
-			return
-		}
+		_ = sendObject(c, n.store, n.ID, m.ID)
 	default:
 		_ = writeMessage(c, message{Type: "error", Error: "unknown request"})
 	}
@@ -177,36 +175,6 @@ func (n *Node) receiveObject(r io.Reader, m message) error {
 		return errors.New("stored object hash mismatch")
 	}
 	return nil
-}
-
-func (n *Node) sendObject(c net.Conn, id string) error {
-	if err := n.store.Verify(id); err != nil {
-		_ = writeMessage(c, message{Type: "error", Error: err.Error()})
-		return err
-	}
-	r, err := n.store.Get(id)
-	if err != nil {
-		_ = writeMessage(c, message{Type: "error", Error: err.Error()})
-		return err
-	}
-	defer r.Close()
-	f, ok := r.(*os.File)
-	if !ok {
-		return errors.New("object is not a file")
-	}
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if info.Size() > maxObjectSize {
-		_ = writeMessage(c, message{Type: "error", Error: "object too large"})
-		return errors.New("object too large")
-	}
-	if err := writeMessage(c, message{Type: "object", ID: id, Size: info.Size(), NodeID: n.ID}); err != nil {
-		return err
-	}
-	_, err = io.CopyN(c, r, info.Size())
-	return err
 }
 
 func dial(ctx context.Context, addr string) (net.Conn, error) {
@@ -249,43 +217,7 @@ func (n *Node) PeerID(ctx context.Context, addr string) (string, error) {
 
 // Replicate sends one existing local object to one explicitly configured peer.
 func (n *Node) Replicate(ctx context.Context, addr, id string) error {
-	if err := n.store.Verify(id); err != nil {
-		return err
-	}
-	r, err := n.store.Get(id)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	f := r.(*os.File)
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if info.Size() > maxObjectSize {
-		return errors.New("object too large")
-	}
-	c, err := dial(ctx, addr)
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
-	defer stop()
-	if err := writeMessage(c, message{Type: "put", NodeID: n.ID, ID: id, Size: info.Size()}); err != nil {
-		return err
-	}
-	if _, err := io.CopyN(c, r, info.Size()); err != nil {
-		return err
-	}
-	m, err := readMessage(c)
-	if err != nil {
-		return err
-	}
-	if m.Type != "ok" || m.ID != id {
-		return fmt.Errorf("replication rejected: %s", m.Error)
-	}
-	return nil
+	return replicate(ctx, n.store, dial, addr, n.ID, id)
 }
 
 // Fetch retrieves and verifies an object before publishing it locally.
