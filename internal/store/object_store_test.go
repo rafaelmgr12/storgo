@@ -227,13 +227,47 @@ func TestObjectStoreReopenAndCleanup(t *testing.T) {
 	}
 }
 
-func BenchmarkObjectStorePut(b *testing.B) {
+func BenchmarkObjectStorePutDuplicate(b *testing.B) {
 	s := NewObjectStore(b.TempDir())
 	data := bytes.Repeat([]byte("a"), 1<<20)
 	b.SetBytes(int64(len(data)))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		if _, err := s.Put(bytes.NewReader(data)); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkObjectStorePutNew(b *testing.B) {
+	s := NewObjectStore(b.TempDir())
+	data := bytes.Repeat([]byte("a"), 1<<20)
+	b.SetBytes(int64(len(data)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		id, err := s.Put(bytes.NewReader(data))
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.StopTimer()
+		if err := os.Remove(s.objectPath(id)); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+	}
+}
+
+func BenchmarkObjectStoreVerify(b *testing.B) {
+	s := NewObjectStore(b.TempDir())
+	data := bytes.Repeat([]byte("a"), 1<<20)
+	id, err := s.Put(bytes.NewReader(data))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(len(data)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if err := s.Verify(id); err != nil {
 			b.Fatal(err)
 		}
 	}

@@ -4,15 +4,17 @@ name: CI/CD Pipeline
 on:
   push:
     branches:
-      - dev  # Runs on push to the 'dev' branch
+      - master
+      - dev
   pull_request:
-    branches:
-      - main  # Runs on pull request to the 'main' branch
 
 # Define what actions to perform when the workflow is triggered
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
 
     steps:
       # Checkout the repository code
@@ -34,6 +36,7 @@ jobs:
       - name: Run Tests
         run: |
           go test ./...
+          go test -race ./...
 
       # Build the project
       - name: Build
