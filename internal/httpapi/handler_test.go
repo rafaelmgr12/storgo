@@ -74,3 +74,35 @@ func TestObjectAndPeerEndpoints(t *testing.T) {
 		t.Fatalf("invalid ID: %d", resp.StatusCode)
 	}
 }
+
+type zeroStream struct{}
+
+func (zeroStream) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func TestTransferHTTPFailures(t *testing.T) {
+	n, err := node.New(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	h := NewHandler(n)
+	missing := strings.Repeat("0", 64)
+	for _, tc := range []struct {
+		method, path string
+		body         io.Reader
+		status       int
+	}{
+		{"GET", "/objects/invalid", nil, 400},
+		{"GET", "/objects/" + missing, nil, 404},
+		{"POST", "/objects", io.LimitReader(zeroStream{}, maxUpload+1), 413},
+		{"POST", "/replicate/" + missing + "?peer=invalid", nil, 502},
+		{"POST", "/fetch/" + missing + "?peer=invalid", nil, 502},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, tc.body))
+		var result struct{ Error string }
+		if w.Code != tc.status || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Error == "" {
+			t.Fatalf("%s: %d %s", tc.path, w.Code, w.Body)
+		}
+	}
+}
