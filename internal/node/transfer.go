@@ -76,3 +76,19 @@ func replicate(ctx context.Context, s transferStore, dial dialPeer, addr, nodeID
 	}
 	return nil
 }
+
+func receiveObject(r io.Reader, s transferStore, m message) error {
+	if m.Size < 0 || m.Size > maxObjectSize {
+		return errors.New("invalid object size")
+	}
+	return s.PutVerified(m.ID, m.Size, r)
+}
+
+func respondToPut(c io.ReadWriter, s transferStore, nodeID string, m message) {
+	if err := receiveObject(c, s, m); err != nil {
+		_ = writeMessage(c, message{Type: "error", Error: err.Error()})
+		return
+	}
+	// An acknowledgement failure cannot safely undo a completed publication.
+	_ = writeMessage(c, message{Type: "ok", NodeID: nodeID, ID: m.ID})
+}

@@ -86,7 +86,7 @@ func TestFetchRejectsTruncatedObject(t *testing.T) {
 	sum := sha256.Sum256([]byte("complete"))
 	id := hex.EncodeToString(sum[:])
 	done := make(chan error, 1)
-	go func() {
+	send := func(payload string) {
 		c, err := l.Accept()
 		if err != nil {
 			done <- err
@@ -101,9 +101,10 @@ func TestFetchRejectsTruncatedObject(t *testing.T) {
 			done <- err
 			return
 		}
-		_, err = io.WriteString(c, "short")
+		_, err = io.WriteString(c, payload)
 		done <- err
-	}()
+	}
+	go send("short")
 	if err := n.Fetch(context.Background(), l.Addr().String(), id); err == nil {
 		t.Fatal("truncated object accepted")
 	}
@@ -116,6 +117,17 @@ func TestFetchRejectsTruncatedObject(t *testing.T) {
 			t.Fatalf("partial %s: %v", key, err)
 		}
 	}
+	go send("complete")
+	if err := n.Fetch(context.Background(), l.Addr().String(), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := n.store.Verify(id); err != nil {
+		t.Fatal(err)
+	}
+
 }
 
 func TestCancellationInterruptsPeerRead(t *testing.T) {

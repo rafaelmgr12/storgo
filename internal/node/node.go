@@ -2,8 +2,6 @@ package node
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -135,46 +133,12 @@ func (n *Node) serve(c net.Conn) {
 	case "hello":
 		_ = writeMessage(c, message{Type: "ok", NodeID: n.ID})
 	case "put":
-		if err := n.receiveObject(c, m); err != nil {
-			_ = writeMessage(c, message{Type: "error", Error: err.Error()})
-			return
-		}
-		_ = writeMessage(c, message{Type: "ok", NodeID: n.ID, ID: m.ID})
+		respondToPut(c, n.store, n.ID, m)
 	case "get":
 		_ = sendObject(c, n.store, n.ID, m.ID)
 	default:
 		_ = writeMessage(c, message{Type: "error", Error: "unknown request"})
 	}
-}
-
-func (n *Node) receiveObject(r io.Reader, m message) error {
-	if m.Size < 0 || m.Size > maxObjectSize {
-		return errors.New("invalid object size")
-	}
-	tmp, err := os.CreateTemp(n.root, ".incoming-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-	h := sha256.New()
-	if _, err := io.CopyN(io.MultiWriter(tmp, h), r, m.Size); err != nil {
-		return fmt.Errorf("receive object: %w", err)
-	}
-	if hex.EncodeToString(h.Sum(nil)) != m.ID {
-		return errors.New("object hash mismatch")
-	}
-	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	id, err := n.store.Put(tmp)
-	if err != nil {
-		return err
-	}
-	if id != m.ID {
-		return errors.New("stored object hash mismatch")
-	}
-	return nil
 }
 
 func dial(ctx context.Context, addr string) (net.Conn, error) {
@@ -239,5 +203,5 @@ func (n *Node) Fetch(ctx context.Context, addr, id string) error {
 	if m.Type != "object" || m.ID != id {
 		return fmt.Errorf("fetch rejected: %s", m.Error)
 	}
-	return n.receiveObject(c, m)
+	return receiveObject(c, n.store, m)
 }
