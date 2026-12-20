@@ -77,6 +77,25 @@ func TestObjectStoreErrorsAndIntegrity(t *testing.T) {
 	if err := s.Verify(id); !errors.Is(err, ErrIntegrity) {
 		t.Fatalf("Verify: %v", err)
 	}
+	if _, err := s.Put(strings.NewReader("original")); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("Put over corrupt object: %v", err)
+	}
+	got, err := os.ReadFile(s.objectPath(id))
+	if err != nil || string(got) != "corrupt" {
+		t.Fatalf("corrupt object was changed: %q, %v", got, err)
+	}
+}
+
+func TestObjectStoreRejectsNonRegularExistingObject(t *testing.T) {
+	s := NewObjectStore(t.TempDir())
+	sum := sha256.Sum256([]byte("content"))
+	id := hex.EncodeToString(sum[:])
+	if err := os.MkdirAll(s.objectPath(id), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Put(strings.NewReader("content")); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("Put with directory at destination: %v", err)
+	}
 }
 
 type failingReader struct{}
