@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/rafaelmgr12/storgo/internal/node"
 )
@@ -93,6 +94,7 @@ func TestTransferHTTPFailures(t *testing.T) {
 		status       int
 	}{
 		{"GET", "/objects/invalid", nil, 400},
+		{"POST", "/objects", iotest.ErrReader(io.ErrUnexpectedEOF), 500},
 		{"GET", "/objects/" + missing, nil, 404},
 		{"POST", "/objects", io.LimitReader(zeroStream{}, maxUpload+1), 413},
 		{"POST", "/replicate/" + missing + "?peer=invalid", nil, 502},
