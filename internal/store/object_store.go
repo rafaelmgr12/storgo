@@ -156,6 +156,14 @@ func (s *ObjectStore) objectPath(id string) string {
 // returned reader. Invalid identifiers and missing objects return
 // ErrInvalidObjectID and ErrObjectNotFound, respectively.
 func (s *ObjectStore) Get(id string) (io.ReadCloser, error) {
+	f, err := s.open(id)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+func (s *ObjectStore) open(id string) (*os.File, error) {
 	if !validObjectID(id) {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidObjectID, id)
 	}
@@ -177,12 +185,52 @@ func (s *ObjectStore) Verify(id string) error {
 		return err
 	}
 	defer r.Close()
+	_, err = verifyBytes(r, id)
+	return err
+}
+
+func verifyBytes(r io.Reader, id string) (int64, error) {
 	h := sha256.New()
-	if _, err := io.Copy(h, r); err != nil {
-		return fmt.Errorf("read object for verification: %w", err)
+	n, err := io.Copy(h, r)
+	if err != nil {
+		return 0, fmt.Errorf("read object for verification: %w", err)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != id {
-		return fmt.Errorf("%w: %s", ErrIntegrity, id)
+		return 0, fmt.Errorf("%w: %s", ErrIntegrity, id)
 	}
-	return nil
+	return n, nil
+}
+
+// OpenVerified verifies and rewinds a single file handle. The caller owns
+// the returned reader. A different file at the same path cannot redirect it.
+func (s *ObjectStore) OpenVerified(id string) (body io.ReadCloser, size int64, err error) {
+	f, err := s.open(id)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() {
+		if err != nil {
+			if closeErr := f.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}
+	}()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, 0, fmt.Errorf("stat object: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, 0, fmt.Errorf("%w: non-regular object %s", ErrIntegrity, id)
+	}
+	n, err := verifyBytes(f, id)
+	if err != nil {
+		return nil, 0, err
+	}
+	if n != info.Size() {
+		return nil, 0, fmt.Errorf("%w: object size changed", ErrIntegrity)
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return nil, 0, fmt.Errorf("rewind object: %w", err)
+	}
+	return f, n, nil
 }
