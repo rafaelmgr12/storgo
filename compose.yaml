@@ -1,0 +1,17 @@
+services:
+  node-a:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - node-a-data:/data
+  node-b:
+    build: .
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - node-b-data:/data
+
+volumes:
+  node-a-data:
+  node-b-data:
