@@ -112,7 +112,7 @@ Distributed under the MIT License. See `LICENSE.txt` for more information.
 <!-- MARKDOWN LINKS & IMAGES -->
 [Go-shield]: https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white
 [Go-url]: https://go.dev/
-# Execução da v0.3
+# Running v0.3
 
-Veja [Execução de nós e API HTTP](docs/v0.3.md) para iniciar nós, usar a CLI,
-configurar a API e executar o exemplo com Docker Compose.
+See [Running nodes and using the HTTP API](docs/v0.3.md) to start nodes, use the
+CLI, configure the API, and run the Docker Compose example.
