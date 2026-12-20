@@ -196,13 +196,78 @@ func TestObjectStoreDoesNotPublishPartialObject(t *testing.T) {
 	}
 }
 
-func BenchmarkObjectStorePut(b *testing.B) {
+func TestObjectStoreReopenAndCleanup(t *testing.T) {
+	root := t.TempDir()
+	s := NewObjectStore(root)
+	id, err := s.Put(strings.NewReader("persistent"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".object-abandoned"), []byte("partial"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "unrelated"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s = NewObjectStore(root)
+	if err := s.Verify(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".object-abandoned")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("temporary object: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "unrelated")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Verify(id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func BenchmarkObjectStorePutDuplicate(b *testing.B) {
 	s := NewObjectStore(b.TempDir())
 	data := bytes.Repeat([]byte("a"), 1<<20)
 	b.SetBytes(int64(len(data)))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		if _, err := s.Put(bytes.NewReader(data)); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkObjectStorePutNew(b *testing.B) {
+	s := NewObjectStore(b.TempDir())
+	data := bytes.Repeat([]byte("a"), 1<<20)
+	b.SetBytes(int64(len(data)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		id, err := s.Put(bytes.NewReader(data))
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.StopTimer()
+		if err := os.Remove(s.objectPath(id)); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+	}
+}
+
+func BenchmarkObjectStoreVerify(b *testing.B) {
+	s := NewObjectStore(b.TempDir())
+	data := bytes.Repeat([]byte("a"), 1<<20)
+	id, err := s.Put(bytes.NewReader(data))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(len(data)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if err := s.Verify(id); err != nil {
 			b.Fatal(err)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var (
@@ -18,9 +19,9 @@ var (
 
 // ObjectStore stores immutable objects addressed by the SHA-256 of their bytes.
 // Publication uses hard links, requiring a filesystem that supports atomic hard
-// link creation within the store root. File contents are synced before
-// publication, but directory entries are not synced; survival after power loss
-// is therefore not guaranteed. Abrupt termination can leave temporary files.
+// link creation and directory syncing. Support depends on the operating system
+// and filesystem. Abrupt termination can leave temporary files; even successful
+// sync calls cannot guarantee the behavior of faulty hardware or filesystems.
 type ObjectStore struct {
 	root string
 }
@@ -83,7 +84,56 @@ func (s *ObjectStore) Put(r io.Reader) (id string, resultErr error) {
 			return "", fmt.Errorf("verify existing object: %w", err)
 		}
 	}
+	if err := syncDirectories(filepath.Dir(path)); err != nil {
+		return "", fmt.Errorf("sync object directories: %w", err)
+	}
 	return id, nil
+}
+
+// syncDirectories persists directory entries bottom-up, including newly created
+// store ancestors. Some platforms or filesystems do not support directory Sync.
+func syncDirectories(dir string) error {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	for {
+		f, err := os.Open(dir)
+		if err != nil {
+			return err
+		}
+		syncErr := f.Sync()
+		closeErr := f.Close()
+		if err := errors.Join(syncErr, closeErr); err != nil {
+			return fmt.Errorf("%s: %w", dir, err)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return nil
+		}
+		dir = parent
+	}
+}
+
+// Cleanup removes abandoned temporary objects. The caller must ensure no Put
+// operations are active in any process using this root while cleanup runs.
+func (s *ObjectStore) Cleanup() error {
+	entries, err := os.ReadDir(s.root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read store root: %w", err)
+	}
+	var result error
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".object-") && entry.Type().IsRegular() {
+			if err := os.Remove(filepath.Join(s.root, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+				result = errors.Join(result, fmt.Errorf("remove %s: %w", entry.Name(), err))
+			}
+		}
+	}
+	return result
 }
 
 func validObjectID(id string) bool {
