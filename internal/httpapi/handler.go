@@ -44,12 +44,28 @@ func NewHandler(n *node.Node) http.Handler {
 			respond(w, http.StatusCreated, map[string]string{"id": id})
 			return
 		}
-		for _, action := range []string{"objects", "replicate", "fetch"} {
+		for _, action := range []string{"objects", "replicate", "fetch", "reconcile"} {
 			prefix := "/" + action + "/"
 			if !strings.HasPrefix(r.URL.Path, prefix) {
 				continue
 			}
 			id := strings.TrimPrefix(r.URL.Path, prefix)
+			if action == "reconcile" && r.Method == http.MethodPost {
+				var input struct {
+					Peers []string `json:"peers"`
+				}
+				decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+				if err := decoder.Decode(&input); err != nil || len(input.Peers) == 0 || len(input.Peers) > 32 {
+					failure(w, http.StatusBadRequest, "expected 1 to 32 peers")
+					return
+				}
+				if err := n.Reconcile(r.Context(), id, input.Peers); err != nil {
+					failure(w, http.StatusBadGateway, "one or more replicas failed")
+					return
+				}
+				respond(w, http.StatusOK, map[string]string{"id": id})
+				return
+			}
 			if action == "objects" && r.Method == http.MethodGet {
 				reader, err := n.Get(id)
 				if err != nil {

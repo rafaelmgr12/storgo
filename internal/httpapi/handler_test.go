@@ -48,6 +48,14 @@ func TestObjectAndPeerEndpoints(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("replicate: %d", resp.StatusCode)
 	}
+	resp, err = http.Post(sa.URL+"/reconcile/"+id, "application/json", strings.NewReader(`{"peers":["`+b.Addr()+`"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("reconcile: %d", resp.StatusCode)
+	}
 	resp, err = http.Get(sb.URL + "/objects/" + id)
 	if err != nil {
 		t.Fatal(err)
