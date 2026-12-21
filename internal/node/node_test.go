@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-
 	"io"
 	"net"
 	"strings"
@@ -78,11 +77,17 @@ func TestFetchRejectsTruncatedObject(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer n.Close()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer l.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	if err := l.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
 	sum := sha256.Sum256([]byte("complete"))
 	id := hex.EncodeToString(sum[:])
 	done := make(chan error, 1)
@@ -93,6 +98,10 @@ func TestFetchRejectsTruncatedObject(t *testing.T) {
 			return
 		}
 		defer c.Close()
+		if err := c.SetDeadline(deadline); err != nil {
+			done <- err
+			return
+		}
 		if _, err := readMessage(c); err != nil {
 			done <- err
 			return
@@ -105,7 +114,7 @@ func TestFetchRejectsTruncatedObject(t *testing.T) {
 		done <- err
 	}
 	go send("short")
-	if err := n.Fetch(context.Background(), l.Addr().String(), id); err == nil {
+	if err := n.Fetch(ctx, l.Addr().String(), id); err == nil {
 		t.Fatal("truncated object accepted")
 	}
 	if err := <-done; err != nil {
@@ -118,7 +127,7 @@ func TestFetchRejectsTruncatedObject(t *testing.T) {
 		}
 	}
 	go send("complete")
-	if err := n.Fetch(context.Background(), l.Addr().String(), id); err != nil {
+	if err := n.Fetch(ctx, l.Addr().String(), id); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
@@ -127,7 +136,6 @@ func TestFetchRejectsTruncatedObject(t *testing.T) {
 	if err := n.store.Verify(id); err != nil {
 		t.Fatal(err)
 	}
-
 }
 
 func TestCancellationInterruptsPeerRead(t *testing.T) {

@@ -1,0 +1,138 @@
+package node
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCancelReplicationWhileWaitingForAck(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c, p := net.Pipe()
+	defer p.Close()
+	p.SetDeadline(time.Now().Add(5 * time.Second))
+	s := readerStore(t, 3)
+	done := make(chan error, 1)
+	go func() {
+		done <- replicate(ctx, s, func(context.Context, string) (net.Conn, error) { return c, nil }, "peer", "node", "id")
+	}()
+	if _, err := readMessage(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.CopyN(io.Discard, p, 3); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("cancelled push succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("waiting for acknowledgement after cancellation")
+	}
+}
+
+func TestCloseDuringInboundTransfer(t *testing.T) {
+	n := testNode(t)
+	c, err := net.DialTimeout("tcp", n.Addr(), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := writeMessage(c, message{Type: "put", ID: strings.Repeat("a", 64), Size: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(c, "short"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Wait for actual staging, so Close cannot race ahead of Accept.
+	staging := filepath.Join(n.root, "storage", ".object-*")
+	deadline := time.After(5 * time.Second)
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		files, err := filepath.Glob(staging)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) == 1 {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("no transfer in progress")
+		case <-tick.C:
+		}
+	}
+	done := make(chan error, 1)
+	go func() { done <- n.Close() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-deadline:
+		t.Fatal("shutdown blocked")
+	}
+	entries, err := os.ReadDir(filepath.Join(n.root, "storage"))
+	if err != nil || len(entries) != 0 || len(n.slots) != 0 || len(n.connections) != 0 {
+		t.Fatalf("incomplete cleanup: %v %v", entries, err)
+	}
+}
+
+func TestReconcileAttemptsEachAddressOnce(t *testing.T) {
+	a, b := testNode(t), testNode(t)
+	id, err := a.Put(strings.NewReader("replica"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	attempts := make(chan int, 1)
+	go func() {
+		count := 0
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				attempts <- count
+				return
+			}
+			count++
+			c.SetDeadline(time.Now().Add(5 * time.Second))
+			b.serve(c)
+			c.Close()
+		}
+	}()
+	addr := l.Addr().String()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err = a.Reconcile(ctx, id, []string{"invalid", addr, addr})
+	if err == nil || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected partial failure: %v", err)
+	}
+	l.Close()
+	select {
+	case n := <-attempts:
+		if n != 1 {
+			t.Fatalf("got %d attempts", n)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := b.store.Verify(id); err != nil {
+		t.Fatal(err)
+	}
+}
