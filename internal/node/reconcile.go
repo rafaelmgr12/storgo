@@ -10,7 +10,7 @@ import (
 // idempotent, one-shot operation: callers own peer selection and scheduling.
 // Failures are joined so an unavailable peer does not prevent other attempts.
 func (n *Node) Reconcile(ctx context.Context, id string, peers []string) error {
-	return reconcile(ctx, id, peers, n.transfers().replicate)
+	return reconcile(ctx, id, peers, n.Replicate)
 }
 
 type pushObject func(ctx context.Context, addr, id string) error

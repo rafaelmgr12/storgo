@@ -118,3 +118,42 @@ func TestReconcileCancelledBeforeStart(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReplicationStats(t *testing.T) {
+	sender, receiver := testNode(t), testNode(t)
+	id, err := sender.Put(strings.NewReader("replica"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := sender.Replicate(ctx, receiver.Addr(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := sender.ReplicationStats(); got != (ReplicationStats{Successes: 1}) {
+		t.Fatalf("direct push: %+v", got)
+	}
+	if got := receiver.ReplicationStats(); got != (ReplicationStats{}) {
+		t.Fatalf("counted inbound push: %+v", got)
+	}
+
+	peers := []string{"invalid", receiver.Addr(), receiver.Addr()}
+	if err := sender.Reconcile(ctx, id, peers); err == nil {
+		t.Fatal("expected partial failure")
+	}
+	want := ReplicationStats{Successes: 2, Failures: 1}
+	if got := sender.ReplicationStats(); got != want {
+		t.Fatalf("after reconciliation: %+v, want %+v", got, want)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := sender.Reconcile(canceled, id, peers); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation, got %v", err)
+	}
+	if err := sender.Fetch(ctx, receiver.Addr(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := sender.ReplicationStats(); got != want {
+		t.Fatalf("skipped peers or fetch changed counters: %+v", got)
+	}
+}
