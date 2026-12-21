@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"net"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -44,5 +46,26 @@ func TestCLIObjectRoundTrip(t *testing.T) {
 	}
 	if err := run([]string{"fetch", "-api", s.URL, strings.Repeat("a", 64)}, &output); err == nil || err.Error() != "-peer is required" {
 		t.Fatalf("expected missing peer error, got %v", err)
+	}
+}
+
+func TestServeDoesNotAnnounceUnavailablePort(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	t.Setenv("STORGO_DATA_DIR", t.TempDir())
+	t.Setenv("STORGO_P2P_ADDR", "127.0.0.1:0")
+	t.Setenv("STORGO_HTTP_ADDR", busy.Addr().String())
+
+	var out bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := serve(ctx, nil, &out); err == nil || !strings.Contains(err.Error(), "listen for HTTP") {
+		t.Fatalf("expected HTTP listen error, got %v", err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("unexpected startup message: %q", &out)
 	}
 }
