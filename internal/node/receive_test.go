@@ -29,14 +29,15 @@ func testNode(t *testing.T) *Node {
 
 func TestPutResponses(t *testing.T) {
 	for _, size := range []int64{-1, maxObjectSize + 1} {
-		if err := receiveObject(nil, transferStub{}, message{Size: size}); err == nil {
+		if err := (transfer{}).receiveObject(nil, message{Size: size}); err == nil {
 			t.Fatal("accepted invalid size")
 		}
 	}
 	for _, failure := range []error{io.ErrShortWrite, errors.New("directory sync failed")} {
 		var out bytes.Buffer
 		s := transferStub{put: func(string, int64, io.Reader) error { return failure }}
-		respondToPut(&out, s, "node", message{Type: "put"})
+		tr := transfer{nodeID: "node", store: s}
+		tr.respondToPut(&out, message{Type: "put"})
 		m, err := readMessage(&out)
 		if err != nil || m.Type != "error" || out.Len() != 0 {
 			t.Fatalf("expected only error response: %+v %v", m, err)
@@ -91,12 +92,14 @@ func TestRetryAfterLostAcknowledgement(t *testing.T) {
 		defer peer.Close()
 		m, err := readMessage(peer)
 		if err == nil {
-			err = receiveObject(peer, b.store, m)
+			err = b.transfers().receiveObject(peer, m)
 		}
 		done <- err
 	}()
 	dial := func(context.Context, string) (net.Conn, error) { return client, nil }
-	if err := replicate(ctx, a.store, dial, "peer", a.ID, id); err == nil {
+	tr := a.transfers()
+	tr.dial = dial
+	if err := tr.replicate(ctx, "peer", id); err == nil {
 		t.Fatal("missing acknowledgement accepted")
 	}
 	select {

@@ -2,8 +2,10 @@ package node
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -68,5 +70,51 @@ func BenchmarkReconcile(b *testing.B) {
 		if err := a.Reconcile(context.Background(), id, []string{peer.Addr()}); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestReconcilePreservesFailuresOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	offline := errors.New("offline")
+	var calls []string
+	push := func(got context.Context, addr, id string) error {
+		if got != ctx || id != "object" {
+			t.Fatal("request changed")
+		}
+		calls = append(calls, addr)
+		if addr == "a" {
+			return offline
+		}
+		cancel()
+		return nil
+	}
+	err := reconcile(ctx, "object", []string{"a", "a", "b", "c"}, push)
+	if !errors.Is(err, offline) || !errors.Is(err, context.Canceled) || !slices.Equal(calls, []string{"a", "b"}) {
+		t.Fatalf("calls=%v err=%v", calls, err)
+	}
+}
+
+func TestReconcileCancellationDuringLastPush(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	err := reconcile(ctx, "object", []string{"a"}, func(context.Context, string, string) error {
+		cancel()
+		return net.ErrClosed
+	})
+	if !errors.Is(err, net.ErrClosed) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected both connection and cancellation errors, got %v", err)
+	}
+}
+
+func TestReconcileCancelledBeforeStart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := reconcile(ctx, "object", []string{"a"}, func(context.Context, string, string) error {
+		t.Fatal("attempted a cancelled push")
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

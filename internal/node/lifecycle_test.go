@@ -8,9 +8,20 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+type countedConn struct {
+	net.Conn
+	closes atomic.Int32
+}
+
+func (c *countedConn) Close() error {
+	c.closes.Add(1)
+	return c.Conn.Close()
+}
 
 func TestCancelReplicationWhileWaitingForAck(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -18,10 +29,15 @@ func TestCancelReplicationWhileWaitingForAck(t *testing.T) {
 	c, p := net.Pipe()
 	defer p.Close()
 	p.SetDeadline(time.Now().Add(5 * time.Second))
-	s := readerStore(t, 3)
+	conn := &countedConn{Conn: c}
+	tr := transfer{
+		nodeID: "node",
+		store:  readerStore(t, 3),
+		dial:   func(context.Context, string) (net.Conn, error) { return conn, nil },
+	}
 	done := make(chan error, 1)
 	go func() {
-		done <- replicate(ctx, s, func(context.Context, string) (net.Conn, error) { return c, nil }, "peer", "node", "id")
+		done <- tr.replicate(ctx, "peer", "id")
 	}()
 	if _, err := readMessage(p); err != nil {
 		t.Fatal(err)
@@ -37,6 +53,9 @@ func TestCancelReplicationWhileWaitingForAck(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("waiting for acknowledgement after cancellation")
+	}
+	if got := conn.closes.Load(); got != 1 {
+		t.Fatalf("connection closed %d times", got)
 	}
 }
 
@@ -112,7 +131,7 @@ func TestReconcileAttemptsEachAddressOnce(t *testing.T) {
 			}
 			count++
 			c.SetDeadline(time.Now().Add(5 * time.Second))
-			b.serve(c)
+			b.transfers().serve(c)
 			c.Close()
 		}
 	}()

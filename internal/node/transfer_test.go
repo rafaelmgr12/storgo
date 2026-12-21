@@ -74,7 +74,8 @@ func TestSendObjectReaderOwnership(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			err := sendObject(&out, readerStore(t, tc.size), "node", "id")
+			tr := transfer{nodeID: "node", store: readerStore(t, tc.size)}
+			err := tr.sendObject(&out, "id")
 			if (err == nil) != tc.success {
 				t.Fatalf("unexpected result: %v", err)
 			}
@@ -82,14 +83,15 @@ func TestSendObjectReaderOwnership(t *testing.T) {
 			if err != nil || m.Type != tc.frame || out.String() != tc.payload {
 				t.Fatalf("%+v %q %v", m, out.String(), err)
 			}
-			if m.Type == "object" && (m.ID != "id" || m.Size != tc.size) {
+			if m.Type == "object" && (m.ID != "id" || m.NodeID != "node" || m.Size != tc.size) {
 				t.Fatalf("bad header: %+v", m)
 			}
 		})
 	}
 	t.Run("header failure", func(t *testing.T) {
 		w := new(failingHeader)
-		err := sendObject(w, readerStore(t, 3), "node", "id")
+		tr := transfer{nodeID: "node", store: readerStore(t, 3)}
+		err := tr.sendObject(w, "id")
 		if !errors.Is(err, io.ErrClosedPipe) || w.calls != 1 {
 			t.Fatalf("writes=%d err=%v", w.calls, err)
 		}
@@ -126,7 +128,8 @@ func TestReplicateReaderOwnership(t *testing.T) {
 				}
 				return c, nil
 			}
-			err := replicate(context.Background(), readerStore(t, tc.size), dial, "peer", "node", "id")
+			tr := transfer{nodeID: "node", store: readerStore(t, tc.size), dial: dial}
+			err := tr.replicate(context.Background(), "peer", "id")
 			if (err == nil) != tc.success {
 				t.Fatalf("unexpected result: %v", err)
 			}
@@ -135,7 +138,7 @@ func TestReplicateReaderOwnership(t *testing.T) {
 			}
 			if tc.success {
 				m, e := readMessage(&c.sent)
-				if e != nil || m.Type != "put" || m.ID != "id" || m.Size != tc.size || c.sent.String() != "abc" {
+				if e != nil || m.Type != "put" || m.ID != "id" || m.NodeID != "node" || m.Size != tc.size || c.sent.String() != "abc" {
 					t.Fatalf("%+v %q %v", m, c.sent.String(), e)
 				}
 			}
@@ -143,7 +146,8 @@ func TestReplicateReaderOwnership(t *testing.T) {
 	}
 	s := transferStub{open: func(string) (io.ReadCloser, int64, error) { return nil, 0, io.ErrUnexpectedEOF }}
 	// A nil dialer would panic if opening failed to short-circuit the call.
-	if err := replicate(context.Background(), s, nil, "peer", "node", "id"); !errors.Is(err, io.ErrUnexpectedEOF) {
+	tr := transfer{store: s}
+	if err := tr.replicate(context.Background(), "peer", "id"); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatal(err)
 	}
 }
