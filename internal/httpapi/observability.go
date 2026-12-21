@@ -2,11 +2,14 @@ package httpapi
 
 import (
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/rafaelmgr12/storgo/internal/node"
 )
 
 type metricKey struct{ method, route, status string }
@@ -33,8 +36,17 @@ func (w *responseStatus) Write(p []byte) (int, error) {
 	return w.ResponseWriter.Write(p)
 }
 
+type replicationReporter interface {
+	ReplicationStats() node.ReplicationStats
+}
+
+func (h *handler) ReplicationStats() node.ReplicationStats {
+	return h.node.ReplicationStats()
+}
+
 // Observe logs HTTP requests and exports low-cardinality Prometheus counters at
-// /metrics. Raw URLs, object IDs and peer addresses are not logged or labeled.
+// /metrics. Handlers that provide ReplicationStats also expose outbound pushes.
+// Raw URLs, object IDs and peer addresses are not logged or labeled.
 func Observe(next http.Handler, logger *slog.Logger) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
@@ -50,6 +62,9 @@ func Observe(next http.Handler, logger *slog.Logger) http.Handler {
 		wrapped := &responseStatus{ResponseWriter: w}
 		if r.URL.Path == "/metrics" && r.Method == http.MethodGet {
 			m.write(wrapped)
+			if reporter, ok := next.(replicationReporter); ok {
+				writeReplicationMetrics(wrapped, reporter.ReplicationStats())
+			}
 		} else {
 			next.ServeHTTP(wrapped, r)
 		}
@@ -82,4 +97,11 @@ func (m *metrics) write(w http.ResponseWriter) {
 	for _, k := range keys {
 		fmt.Fprintf(w, "storgo_http_requests_total{method=%q,route=%q,status=%q} %d\n", k.method, k.route, k.status, items[k])
 	}
+}
+
+func writeReplicationMetrics(w io.Writer, stats node.ReplicationStats) {
+	fmt.Fprintln(w, "# HELP storgo_replication_attempts_total Completed outbound push attempts by outcome.")
+	fmt.Fprintln(w, "# TYPE storgo_replication_attempts_total counter")
+	fmt.Fprintf(w, "storgo_replication_attempts_total{outcome=%q} %d\n", "success", stats.Successes)
+	fmt.Fprintf(w, "storgo_replication_attempts_total{outcome=%q} %d\n", "failure", stats.Failures)
 }
