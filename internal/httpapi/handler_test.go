@@ -108,3 +108,28 @@ func TestTransferHTTPFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteErrors(t *testing.T) {
+	h := NewHandler(&node.Node{})
+	for _, tc := range []struct {
+		method, path string
+		status       int
+		allow        string
+	}{
+		{"GET", "/unknown", 404, ""},
+		{"GET", "/objects", 404, ""},
+		{"POST", "/objects/id", 405, "GET"},
+		{"GET", "/replicate/id", 405, "POST"},
+		{"GET", "/fetch/id", 405, "POST"},
+		{"GET", "/reconcile/id", 405, "POST"},
+		{"POST", "/fetch/id", 400, ""},
+		{"POST", "/reconcile/id", 400, ""},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		var result struct{ Error string }
+		if w.Code != tc.status || w.Header().Get("Allow") != tc.allow || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Error == "" {
+			t.Errorf("%s %s: %d %v %s", tc.method, tc.path, w.Code, w.Header(), w.Body)
+		}
+	}
+}

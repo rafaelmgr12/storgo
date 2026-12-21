@@ -22,48 +22,51 @@ type handler struct {
 // NewHandler returns a handler for the supplied node. It provides no
 // authentication and must only be exposed to trusted clients.
 func NewHandler(n *node.Node) http.Handler {
-	h := &handler{node: n}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/health" && r.Method == http.MethodGet {
-			respond(w, http.StatusOK, map[string]string{"status": "ok", "node_id": n.ID})
-			return
+	return &handler{node: n}
+}
+
+// matchRoute also supplies bounded route names for logs and metrics.
+// Keep object IDs separate from those names, even for invalid paths.
+func matchRoute(path string) (route, id string) {
+	switch path {
+	case "/health", "/ready", "/metrics", "/objects":
+		return path, ""
+	}
+	for _, prefix := range []string{"/objects/", "/replicate/", "/fetch/", "/reconcile/"} {
+		if id, ok := strings.CutPrefix(path, prefix); ok {
+			return prefix + "{id}", id
 		}
-		if r.URL.Path == "/ready" && r.Method == http.MethodGet {
-			h.ready(w)
-			return
+	}
+	return "other", ""
+}
+
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	route, id := matchRoute(r.URL.Path)
+	switch r.Method + " " + route {
+	case "GET /health":
+		respond(w, http.StatusOK, map[string]string{"status": "ok", "node_id": h.node.ID})
+	case "GET /ready":
+		h.ready(w)
+	case "POST /objects":
+		h.put(w, r)
+	case "GET /objects/{id}":
+		h.get(w, id)
+	case "POST /replicate/{id}":
+		transfer(w, r, id, h.node.Replicate)
+	case "POST /fetch/{id}":
+		transfer(w, r, id, h.node.Fetch)
+	case "POST /reconcile/{id}":
+		h.reconcile(w, r, id)
+	default:
+		switch route {
+		case "/objects/{id}":
+			methodNotAllowed(w, http.MethodGet)
+		case "/replicate/{id}", "/fetch/{id}", "/reconcile/{id}":
+			methodNotAllowed(w, http.MethodPost)
+		default:
+			failure(w, http.StatusNotFound, "not found")
 		}
-		if r.URL.Path == "/objects" && r.Method == http.MethodPost {
-			h.put(w, r)
-			return
-		}
-		for _, action := range []string{"objects", "replicate", "fetch", "reconcile"} {
-			prefix := "/" + action + "/"
-			if !strings.HasPrefix(r.URL.Path, prefix) {
-				continue
-			}
-			id := strings.TrimPrefix(r.URL.Path, prefix)
-			if action == "reconcile" && r.Method == http.MethodPost {
-				h.reconcile(w, r, id)
-				return
-			}
-			if action == "objects" && r.Method == http.MethodGet {
-				h.get(w, id)
-				return
-			}
-			if action == "replicate" && r.Method == http.MethodPost {
-				transfer(w, r, id, n.Replicate)
-				return
-			}
-			if action == "fetch" && r.Method == http.MethodPost {
-				transfer(w, r, id, n.Fetch)
-				return
-			}
-			w.Header().Set("Allow", allowed(action))
-			failure(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		failure(w, http.StatusNotFound, "not found")
-	})
+	}
 }
 
 func (h *handler) ready(w http.ResponseWriter) {
@@ -135,17 +138,17 @@ func (h *handler) reconcile(w http.ResponseWriter, r *http.Request, id string) {
 	respond(w, http.StatusOK, map[string]string{"id": id})
 }
 
-func allowed(action string) string {
-	if action == "objects" {
-		return http.MethodGet
-	}
-	return http.MethodPost
+func methodNotAllowed(w http.ResponseWriter, method string) {
+	w.Header().Set("Allow", method)
+	failure(w, http.StatusMethodNotAllowed, "method not allowed")
 }
+
 func respond(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
 func failure(w http.ResponseWriter, status int, message string) {
 	respond(w, status, map[string]string{"error": message})
 }

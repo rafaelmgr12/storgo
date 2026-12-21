@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -43,7 +42,7 @@ func Observe(next http.Handler, logger *slog.Logger) http.Handler {
 	m := &metrics{requests: make(map[metricKey]uint64)}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		route := metricRoute(r.URL.Path)
+		route, _ := matchRoute(r.URL.Path)
 		method := r.Method
 		if method != http.MethodGet && method != http.MethodPost {
 			method = "OTHER"
@@ -63,19 +62,6 @@ func Observe(next http.Handler, logger *slog.Logger) http.Handler {
 		m.mu.Unlock()
 		logger.Info("http request", "method", method, "route", route, "status", wrapped.status, "duration_ms", time.Since(start).Milliseconds())
 	})
-}
-
-func metricRoute(path string) string {
-	switch path {
-	case "/health", "/ready", "/metrics", "/objects":
-		return path
-	}
-	for _, prefix := range []string{"/objects/", "/replicate/", "/fetch/", "/reconcile/"} {
-		if strings.HasPrefix(path, prefix) {
-			return prefix + "{id}"
-		}
-	}
-	return "other"
 }
 
 func (m *metrics) write(w http.ResponseWriter) {
