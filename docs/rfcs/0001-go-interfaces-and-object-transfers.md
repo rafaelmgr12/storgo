@@ -23,8 +23,8 @@ or mismatched stream without publishing **any** new object, even under the
 digest of the bytes it actually received.
 
 The [delivery record](../ROADMAP.md#verified-transfers--merged-during-v04)
-tracks the implementation and #30 follow-up. See the [v0.4 checklist](../ROADMAP.md#proposed-v04-completion-checks)
-for remaining reliability work.
+tracks the implementation and #30 follow-up. See the [v0.4 checklist](../ROADMAP.md#v04-completion-checks)
+for the restart and replication outcome tests.
 
 ## Why this decision matters
 
