@@ -27,6 +27,7 @@ type Node struct {
 	store         *store.ObjectStore
 	listener      net.Listener
 	mu            sync.Mutex
+	replication   ReplicationStats
 	connections   map[net.Conn]struct{}
 	closed        bool
 	acceptStopped bool
@@ -159,9 +160,30 @@ func (n *Node) PeerID(ctx context.Context, addr string) (string, error) {
 	return n.transfers().peerID(ctx, addr)
 }
 
+// ReplicationStats counts completed outbound pushes over a node's lifetime.
+type ReplicationStats struct {
+	Successes uint64
+	Failures  uint64
+}
+
+// ReplicationStats returns a snapshot of direct and reconciliation pushes.
+func (n *Node) ReplicationStats() ReplicationStats {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.replication
+}
+
 // Replicate sends one existing local object to one explicitly configured peer.
 func (n *Node) Replicate(ctx context.Context, addr, id string) error {
-	return n.transfers().replicate(ctx, addr, id)
+	err := n.transfers().replicate(ctx, addr, id)
+	n.mu.Lock()
+	if err == nil {
+		n.replication.Successes++
+	} else {
+		n.replication.Failures++
+	}
+	n.mu.Unlock()
+	return err
 }
 
 // Fetch retrieves and verifies an object before publishing it locally.

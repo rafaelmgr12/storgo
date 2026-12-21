@@ -259,6 +259,9 @@ func TestReplicationRequiresMatchingAck(t *testing.T) {
 	if err := n.Replicate(ctx, l.Addr().String(), id); err == nil {
 		t.Fatal("accepted wrong ID")
 	}
+	if got := n.ReplicationStats(); got != (ReplicationStats{Failures: 1}) {
+		t.Fatalf("wrong acknowledgement counted as %+v", got)
+	}
 	select {
 	case err := <-done:
 		if err != nil {
