@@ -26,7 +26,8 @@ func TestCLIObjectRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	if err := run([]string{"put", "-api", s.URL, path}, &output); err != nil {
+	t.Setenv("STORGO_API_URL", s.URL)
+	if err := run([]string{"put", path}, &output); err != nil {
 		t.Fatal(err)
 	}
 	var response map[string]string
@@ -34,13 +35,14 @@ func TestCLIObjectRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	output.Reset()
+	t.Setenv("STORGO_API_URL", "invalid")
 	if err := run([]string{"get", "-api", s.URL, response["id"]}, &output); err != nil {
 		t.Fatal(err)
 	}
 	if output.String() != "hello" {
 		t.Fatalf("got %q", output.String())
 	}
-	if err := run([]string{"fetch", "-api", s.URL, strings.Repeat("a", 64)}, &output); err == nil {
-		t.Fatal("expected missing peer error")
+	if err := run([]string{"fetch", "-api", s.URL, strings.Repeat("a", 64)}, &output); err == nil || err.Error() != "-peer is required" {
+		t.Fatalf("expected missing peer error, got %v", err)
 	}
 }
