@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,34 +15,25 @@ import (
 
 const maxUpload = 64 << 20
 
+type handler struct {
+	node *node.Node
+}
+
 // NewHandler returns a handler for the supplied node. It provides no
 // authentication and must only be exposed to trusted clients.
 func NewHandler(n *node.Node) http.Handler {
+	h := &handler{node: n}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" && r.Method == http.MethodGet {
 			respond(w, http.StatusOK, map[string]string{"status": "ok", "node_id": n.ID})
 			return
 		}
 		if r.URL.Path == "/ready" && r.Method == http.MethodGet {
-			if err := n.Ready(); err != nil {
-				failure(w, http.StatusServiceUnavailable, "node not ready")
-				return
-			}
-			respond(w, http.StatusOK, map[string]string{"status": "ready"})
+			h.ready(w)
 			return
 		}
 		if r.URL.Path == "/objects" && r.Method == http.MethodPost {
-			id, err := n.Put(http.MaxBytesReader(w, r.Body, maxUpload))
-			if err != nil {
-				var tooLarge *http.MaxBytesError
-				if errors.As(err, &tooLarge) {
-					failure(w, http.StatusRequestEntityTooLarge, "object too large")
-					return
-				}
-				failure(w, http.StatusInternalServerError, "could not store object")
-				return
-			}
-			respond(w, http.StatusCreated, map[string]string{"id": id})
+			h.put(w, r)
 			return
 		}
 		for _, action := range []string{"objects", "replicate", "fetch", "reconcile"} {
@@ -51,56 +43,19 @@ func NewHandler(n *node.Node) http.Handler {
 			}
 			id := strings.TrimPrefix(r.URL.Path, prefix)
 			if action == "reconcile" && r.Method == http.MethodPost {
-				var input struct {
-					Peers []string `json:"peers"`
-				}
-				decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
-				if err := decoder.Decode(&input); err != nil || len(input.Peers) == 0 || len(input.Peers) > 32 {
-					failure(w, http.StatusBadRequest, "expected 1 to 32 peers")
-					return
-				}
-				if err := n.Reconcile(r.Context(), id, input.Peers); err != nil {
-					failure(w, http.StatusBadGateway, "one or more replicas failed")
-					return
-				}
-				respond(w, http.StatusOK, map[string]string{"id": id})
+				h.reconcile(w, r, id)
 				return
 			}
 			if action == "objects" && r.Method == http.MethodGet {
-				reader, err := n.Get(id)
-				if err != nil {
-					switch {
-					case errors.Is(err, store.ErrInvalidObjectID):
-						failure(w, 400, "invalid object ID")
-					case errors.Is(err, store.ErrObjectNotFound):
-						failure(w, 404, "object not found")
-					default:
-						failure(w, 500, "could not read object")
-					}
-					return
-				}
-				defer reader.Close()
-				w.Header().Set("Content-Type", "application/octet-stream")
-				_, _ = io.Copy(w, reader)
+				h.get(w, id)
 				return
 			}
-			if (action == "replicate" || action == "fetch") && r.Method == http.MethodPost {
-				peer := r.URL.Query().Get("peer")
-				if peer == "" {
-					failure(w, 400, "peer is required")
-					return
-				}
-				var err error
-				if action == "replicate" {
-					err = n.Replicate(r.Context(), peer, id)
-				} else {
-					err = n.Fetch(r.Context(), peer, id)
-				}
-				if err != nil {
-					failure(w, http.StatusBadGateway, "peer operation failed")
-					return
-				}
-				respond(w, http.StatusOK, map[string]string{"id": id})
+			if action == "replicate" && r.Method == http.MethodPost {
+				transfer(w, r, id, n.Replicate)
+				return
+			}
+			if action == "fetch" && r.Method == http.MethodPost {
+				transfer(w, r, id, n.Fetch)
 				return
 			}
 			w.Header().Set("Allow", allowed(action))
@@ -109,6 +64,75 @@ func NewHandler(n *node.Node) http.Handler {
 		}
 		failure(w, http.StatusNotFound, "not found")
 	})
+}
+
+func (h *handler) ready(w http.ResponseWriter) {
+	if err := h.node.Ready(); err != nil {
+		failure(w, http.StatusServiceUnavailable, "node not ready")
+		return
+	}
+	respond(w, http.StatusOK, map[string]string{"status": "ready"})
+}
+
+func (h *handler) put(w http.ResponseWriter, r *http.Request) {
+	id, err := h.node.Put(http.MaxBytesReader(w, r.Body, maxUpload))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			failure(w, http.StatusRequestEntityTooLarge, "object too large")
+			return
+		}
+		failure(w, http.StatusInternalServerError, "could not store object")
+		return
+	}
+	respond(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+func (h *handler) get(w http.ResponseWriter, id string) {
+	reader, err := h.node.Get(id)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrInvalidObjectID):
+			failure(w, http.StatusBadRequest, "invalid object ID")
+		case errors.Is(err, store.ErrObjectNotFound):
+			failure(w, http.StatusNotFound, "object not found")
+		default:
+			failure(w, http.StatusInternalServerError, "could not read object")
+		}
+		return
+	}
+	defer reader.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	_, _ = io.Copy(w, reader)
+}
+
+func transfer(w http.ResponseWriter, r *http.Request, id string, op func(context.Context, string, string) error) {
+	peer := r.URL.Query().Get("peer")
+	if peer == "" {
+		failure(w, http.StatusBadRequest, "peer is required")
+		return
+	}
+	if err := op(r.Context(), peer, id); err != nil {
+		failure(w, http.StatusBadGateway, "peer operation failed")
+		return
+	}
+	respond(w, http.StatusOK, map[string]string{"id": id})
+}
+
+func (h *handler) reconcile(w http.ResponseWriter, r *http.Request, id string) {
+	var input struct {
+		Peers []string `json:"peers"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	if err := decoder.Decode(&input); err != nil || len(input.Peers) == 0 || len(input.Peers) > 32 {
+		failure(w, http.StatusBadRequest, "expected 1 to 32 peers")
+		return
+	}
+	if err := h.node.Reconcile(r.Context(), id, input.Peers); err != nil {
+		failure(w, http.StatusBadGateway, "one or more replicas failed")
+		return
+	}
+	respond(w, http.StatusOK, map[string]string{"id": id})
 }
 
 func allowed(action string) string {
