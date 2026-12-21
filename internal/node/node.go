@@ -14,7 +14,8 @@ import (
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
 
-const maxObjectSize int64 = 64 << 20
+var _ transferStore = (*store.ObjectStore)(nil)
+
 const operationTimeout = 30 * time.Second
 
 // Node provides explicit-peer object replication over TCP. Node IDs are not
@@ -43,7 +44,14 @@ func New(root, addr string) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &Node{ID: id, root: root, store: store.NewObjectStore(filepath.Join(root, "storage")), listener: l, connections: make(map[net.Conn]struct{}), slots: make(chan struct{}, 32)}
+	n := &Node{
+		ID:          id,
+		root:        root,
+		store:       store.NewObjectStore(filepath.Join(root, "storage")),
+		listener:    l,
+		connections: make(map[net.Conn]struct{}),
+		slots:       make(chan struct{}, 32),
+	}
 	n.wg.Add(1)
 	go n.accept()
 	return n, nil
@@ -98,7 +106,7 @@ func (n *Node) accept() {
 			defer n.wg.Done()
 			defer func() { n.mu.Lock(); delete(n.connections, c); n.mu.Unlock(); c.Close(); <-n.slots }()
 			_ = c.SetDeadline(time.Now().Add(operationTimeout))
-			n.serve(c)
+			n.transfers().serve(c)
 		}()
 	}
 }
@@ -124,23 +132,6 @@ func (n *Node) Close() error {
 func (n *Node) Put(r io.Reader) (string, error)      { return n.store.Put(r) }
 func (n *Node) Get(id string) (io.ReadCloser, error) { return n.store.Get(id) }
 
-func (n *Node) serve(c net.Conn) {
-	m, err := readMessage(c)
-	if err != nil {
-		return
-	}
-	switch m.Type {
-	case "hello":
-		_ = writeMessage(c, message{Type: "ok", NodeID: n.ID})
-	case "put":
-		respondToPut(c, n.store, n.ID, m)
-	case "get":
-		_ = sendObject(c, n.store, n.ID, m.ID)
-	default:
-		_ = writeMessage(c, message{Type: "error", Error: "unknown request"})
-	}
-}
-
 func dial(ctx context.Context, addr string) (net.Conn, error) {
 	c, err := (&net.Dialer{Timeout: operationTimeout}).DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -157,51 +148,23 @@ func dial(ctx context.Context, addr string) (net.Conn, error) {
 	return c, nil
 }
 
+// transfers binds the current identity and store without keeping a second
+// copy of the node configuration or giving the protocol access to Node.
+func (n *Node) transfers() transfer {
+	return transfer{nodeID: n.ID, store: n.store, dial: dial}
+}
+
 // PeerID contacts an explicitly configured peer. It does not authenticate it.
 func (n *Node) PeerID(ctx context.Context, addr string) (string, error) {
-	c, err := dial(ctx, addr)
-	if err != nil {
-		return "", err
-	}
-	defer c.Close()
-	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
-	defer stop()
-	if err := writeMessage(c, message{Type: "hello", NodeID: n.ID}); err != nil {
-		return "", err
-	}
-	m, err := readMessage(c)
-	if err != nil {
-		return "", err
-	}
-	if m.Type != "ok" || m.NodeID == "" {
-		return "", errors.New("invalid hello response")
-	}
-	return m.NodeID, nil
+	return n.transfers().peerID(ctx, addr)
 }
 
 // Replicate sends one existing local object to one explicitly configured peer.
 func (n *Node) Replicate(ctx context.Context, addr, id string) error {
-	return replicate(ctx, n.store, dial, addr, n.ID, id)
+	return n.transfers().replicate(ctx, addr, id)
 }
 
 // Fetch retrieves and verifies an object before publishing it locally.
 func (n *Node) Fetch(ctx context.Context, addr, id string) error {
-	c, err := dial(ctx, addr)
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
-	defer stop()
-	if err := writeMessage(c, message{Type: "get", NodeID: n.ID, ID: id}); err != nil {
-		return err
-	}
-	m, err := readMessage(c)
-	if err != nil {
-		return err
-	}
-	if m.Type != "object" || m.ID != id {
-		return fmt.Errorf("fetch rejected: %s", m.Error)
-	}
-	return receiveObject(c, n.store, m)
+	return n.transfers().fetch(ctx, addr, id)
 }
