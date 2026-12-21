@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Draft for review |
+| Status | Implemented in PRs #24–#28. The design below describes the original proposal against `200bac7`. |
 | Delivery | [Implementation Plan 0001](../plans/0001-verified-object-transfers.md) · [Validation](../benchmarks/0001-verified-object-transfers.md) |
-| Technical specification | [Tech Spec 0001 — Verified object transfers (draft)](../tech-specs/0001-verified-object-transfers.md) |
+| Technical specification | [Tech Spec 0001 — Verified object transfers](../tech-specs/0001-verified-object-transfers.md) |
 | Date | 2026-12-20 |
 | Code reviewed | [200bac7](https://github.com/rafaelmgr12/storgo/tree/200bac7) |
 | Scope | The `storgod` data path, before automatic replication |
@@ -22,9 +22,9 @@ from a reader that has no filesystem methods. A receiver must reject a short
 or mismatched stream without publishing **any** new object, even under the
 digest of the bytes it actually received.
 
-This RFC proposes a design. Approval would authorize a technical specification
-and an implementation plan. The [five v0.4 checks](../ROADMAP.md#proposed-v04-completion-checks)
-remain open. The proposal adds no release milestone.
+The [delivery record](../ROADMAP.md#verified-transfers--merged-during-v04)
+tracks the implementation and #30 follow-up. See the [v0.4 checklist](../ROADMAP.md#proposed-v04-completion-checks)
+for remaining reliability work.
 
 ## Why this decision matters
 
@@ -280,8 +280,6 @@ been validated by these baseline results.
    and failure tests, or should the helpers initially take a concrete store?
 3. Can the HTTP boundary and legacy fixes remain separate from this change?
 
-If accepted, the **technical specification** should pin down method signatures,
-error precedence, cleanup ownership, frame-level failure behavior and test
-fixtures. The **implementation plan** should order independently reversible
-changes, identify the checks for each change and capture before-and-after
-measurements. Neither document is a prerequisite for commenting on this draft.
+The [technical specification](../tech-specs/0001-verified-object-transfers.md)
+records the original contracts. The [implementation plan](../plans/0001-verified-object-transfers.md)
+links each phase to the checks and measurements.

@@ -1,6 +1,6 @@
 # Implementation Plan 0001 — Verified object transfers
 
-**Status** — Implemented on `refactor/0001-verified-object-transfers`, pending review.
+**Status** — Merged into `master` in PRs #24–#28. See the [delivery record](../ROADMAP.md#verified-transfers--merged-during-v04) for the follow-up in #30.
 
 [Decision record](../rfcs/0001-go-interfaces-and-object-transfers.md) ·
 [Technical specification](../tech-specs/0001-verified-object-transfers.md) ·

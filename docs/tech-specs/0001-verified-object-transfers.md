@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Draft for technical review |
+| Status | Implemented in PRs #24–#28. The original private helper signatures below predate [#30](https://github.com/rafaelmgr12/storgo/pull/30). |
 | Delivery | [Implementation Plan 0001](../plans/0001-verified-object-transfers.md) · [Validation](../benchmarks/0001-verified-object-transfers.md) |
 | Parent | [RFC 0001 — Go interfaces and ownership of object transfers](../rfcs/0001-go-interfaces-and-object-transfers.md) |
 | Baseline | [200bac7](https://github.com/rafaelmgr12/storgo/tree/200bac7) |
@@ -17,7 +17,7 @@ the local store accepted the object requested by the caller. A failed
 operation can leave a **complete** copy behind if publication preceded the
 failure. No reader may observe a partially published object.
 
-The current [receive path](https://github.com/rafaelmgr12/storgo/blob/200bac7ae3110879abc18557318107d07600840a/internal/node/node.go#L152) stages a file
+The baseline [receive path](https://github.com/rafaelmgr12/storgo/blob/200bac7ae3110879abc18557318107d07600840a/internal/node/node.go#L152) stages a file
 in the node root and then copies it into a second temporary file in the
 store. The [send path](https://github.com/rafaelmgr12/storgo/blob/200bac7ae3110879abc18557318107d07600840a/internal/node/node.go#L182) and
 [replication path](https://github.com/rafaelmgr12/storgo/blob/200bac7ae3110879abc18557318107d07600840a/internal/node/node.go#L251) verify and reopen the
@@ -25,8 +25,8 @@ object, then require a concrete file to obtain its size. The proposed design
 uses one staging file for incoming bytes and one verified open handle for
 outgoing bytes.
 
-All requirements below describe proposed behavior. The implementation plan
-will cover sequencing and delivery. Automatic replication, authentication,
+The [current transfer guide](../v0.2.md#transfer-ownership) describes the private
+transfer type introduced after this specification. Automatic replication, authentication,
 chunking, alternate backends and legacy data migration remain out of scope.
 
 ## 2. Package boundaries and Go contracts
@@ -317,5 +317,6 @@ and reviewers have evaluated the benchmark comparison. Peer transfer code
 must contain no `*os.File` assertions, incoming temporary-file creation or
 payload hashing. Identity persistence and readiness may still use the OS.
 
-This draft defines checks to perform. It does not report candidate results,
-change the [roadmap](../ROADMAP.md) or close the remaining v0.4 checks.
+See the [validation report](../benchmarks/0001-verified-object-transfers.md)
+for the original candidate results and the [roadmap](../ROADMAP.md)
+for the current milestone status.
