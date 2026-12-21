@@ -50,7 +50,8 @@ prove that the destination lacks the object.
 
 The [roadmap](../ROADMAP.md) stays separate. This work adds interrupted
 transfer recovery tests, write failure coverage and performance evidence.
-Graceful restart checks do not establish crash recovery. Abrupt process
-termination tests and per-attempt replication metrics remain separate work.
+The [abrupt restart test](../v0.2.md#recovery-after-abrupt-termination)
+and [per-attempt metrics](../v0.4-observability.md#replication-outcomes)
+followed separately in v0.4.
 Automatic replication, discovery, chunking, authentication and legacy server
 maintenance remain outside this change.

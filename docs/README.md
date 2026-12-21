@@ -13,7 +13,7 @@ between nodes and verify the result. Run `make help` for the command list.
 
 ## Project planning
 
-- [Current roadmap](ROADMAP.md) — v0.4 in progress
+- [Current roadmap](ROADMAP.md) — v0.4 complete, v0.5 proposed
 - [RFC 0001 — Go interfaces and ownership of object transfers](rfcs/0001-go-interfaces-and-object-transfers.md)
 - [Tech Spec 0001 — Verified object transfers](tech-specs/0001-verified-object-transfers.md)
 - [Implementation Plan 0001 — Verified object transfers](plans/0001-verified-object-transfers.md)

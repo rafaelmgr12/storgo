@@ -1,17 +1,14 @@
 # Storgo roadmap
 
-**Last reviewed on 2026-12-21** against [master at 29cb493](https://github.com/rafaelmgr12/storgo/tree/29cb493619fc1013099c7bab7038a584944cedfd), including PR #30.
-
-**Current milestone — v0.4.** Three of the five original completion checks
-are done. The remaining work is to verify recovery after abrupt termination
-and expose replication outcomes per attempt.
+**v0.4 is complete.** All five [completion checks](#v04-completion-checks)
+are done. The next proposed milestone is [automatic replication](#v05--automatic-replication).
 
 | Milestone | Status | What users can do or expect |
 | --- | --- | --- |
 | [v0.1 — Local storage](v0.1.md) | Implemented | Store immutable objects by content and verify them on disk. |
 | [v0.2 — Distributed storage](v0.2.md) | Implemented | Push and fetch whole objects between explicitly selected nodes. |
 | [v0.3 — Developer experience](v0.3.md) | Implemented | Run nodes and use the CLI, HTTP API or Compose walkthrough. |
-| [v0.4 — Reliability and observability](v0.4-observability.md) | In progress | Inspect HTTP activity and request replication to several peers. |
+| [v0.4 — Reliability and observability](v0.4-observability.md) | Implemented | Inspect HTTP requests and individual push outcomes, and reconcile explicit peers. |
 | [v0.5 — Automatic replication](#v05--automatic-replication) | Proposed | Maintain a desired replica count after upload and peer outages. |
 | [v0.6 — Discovery and scaling](#v06--discovery-and-scaling) | Proposed | Evaluate discovery, placement and chunking against measured workloads. |
 
@@ -44,10 +41,7 @@ An upload creates one local object. The caller still chooses peers and
 schedules retries. A failed reconciliation can leave valid remote copies.
 The service does not automatically replace corrupt replicas.
 
-### Proposed v0.4 completion checks
-
-This is the original five-item checklist. The count above refers only to
-these checks, independent of the other completed work.
+### v0.4 completion checks
 
 - [x] **Retry a truncated transfer.** [TestFetchRejectsTruncatedObject](../internal/node/node_test.go)
   checks that neither the requested ID nor the truncated payload ID appears.
@@ -56,25 +50,17 @@ these checks, independent of the other completed work.
   limits file size in an isolated child on macOS and Linux. It checks that no
   object or staging file remains. [Concurrent publication tests](../internal/store/put_verified_test.go)
   also check that a reader cannot see a partial object.
-- [ ] **Restart an abruptly terminated node.** Kill a receiver after a push
-  acknowledgement, without graceful shutdown. Reopen the same directory,
-  compare the node ID and verify the acknowledged bytes and digest.
-  [Graceful restart](../internal/node/node_test.go) and [binary rollback](../cmd/storgod/compatibility_test.go)
-  already pass. Neither exercises abrupt termination.
-- [ ] **Count replication attempts by outcome.** Count completed outbound
-  successes and failures for direct pushes and reconciliation. Test one
-  reachable and one unavailable destination in the same request. Expect one
-  success and one failure, even though the HTTP response is a single 502.
-  Exclude object IDs and peer addresses from labels. The current
-  [HTTP counters](../internal/httpapi/observability.go) cannot show this split.
+- [x] **Restart an abruptly terminated node.** [TestAcknowledgedReplicaSurvivesKill](../internal/node/restart_test.go)
+  kills the receiver after a matching push acknowledgement. Reopening its
+  directory preserves the node ID, object bytes and SHA-256 digest.
+- [x] **Count replication attempts by outcome.** [TestReplicationMetrics](../internal/httpapi/observability_test.go)
+  verifies that one HTTP 502 during reconciliation can represent one
+  successful push and one failure. The [monitoring guide](v0.4-observability.md#replication-outcomes)
+  explains the two series and how they relate to HTTP requests.
 - [x] **Publish reproducible measurements.** The [benchmark report](benchmarks/0001-verified-object-transfers.md)
   documents hardware, filesystems, Go versions, 1 MiB payloads, commands,
   allocation counts and five-sample ranges. It separates first publication
   from repeated reconciliation.
-
-**Suggested order.** Verify abrupt restart first, then add per-attempt
-counters. Close v0.4 once both checks have passing tests and the monitoring
-guide describes the new metrics.
 
 ## Verified transfers — merged during v0.4
 
