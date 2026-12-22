@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Implementation target for the RFC 0002 experiment. The public API is pending. |
-| Parent | [RFC 0002](../rfcs/0002-peer-messaging.md) · [Investigation](../rfcs/0002-p2p-evidence.md) |
+| Parent | [RFC 0002](../rfcs/0002-peer-messaging.md) · [Investigation](../rfcs/0002-p2p-evidence.md) · [Implementation Plan 0002](../plans/0002-peer-messaging.md) |
 | Baseline | [`57aa29a`](https://github.com/rafaelmgr12/storgo/tree/57aa29a933322264a1ee4b93704b5c23fe4536a9) |
 | Compatibility | Go 1.21.5, standard library, TCP v1, existing CLI, HTTP and storage contracts |
 
