@@ -1,0 +1,92 @@
+# Implementation Plan 0002 — Go peer messaging
+
+[Decision record](../rfcs/0002-peer-messaging.md) ·
+[Technical specification](../tech-specs/0002-peer-messaging.md) ·
+[Investigation](../rfcs/0002-p2p-evidence.md)
+
+**Goal.** Let a Go program exchange messages using `p2p.Listen` and
+`p2p.Call`, with Storgo as the first application to reuse the connection
+code. Start from [`57aa29a`](https://github.com/rafaelmgr12/storgo/tree/57aa29a933322264a1ee4b93704b5c23fe4536a9).
+The public API remains experimental until the final review.
+
+## Delivery order
+
+Each row is a separate review unit. Build on the preceding row. Keep the
+tests with the behavior they protect and run `make check` on each branch.
+
+| Step | Change | Evidence required before proceeding |
+| --- | --- | --- |
+| 1. Characterize v1 | Add tests and a loopback `PeerID` benchmark against unchanged production code. | F1 and H1. Retain the binary and five measurements for comparison. |
+| 2. Outbound TCP | Extract dialing, deadline setup, cancellation and single close into `internal/peerconn`. Adapt node transfers while keeping the dial function injectable. | C1 and C2. Existing verified reader and lost acknowledgement tests pass. |
+| 3. Inbound TCP | Extract bounded acceptance, per-connection context, shutdown and completion reporting. Delegate node listener ownership to the shared package. | L1 and L2. Keep readiness and inbound staging cleanup checks. Move assertions about private slot and connection counts into the new owner. |
+| 4. Message calls | Add `p2p.Call` on top of the outbound callback and existing frame codec. | M1 against a scripted peer. No node or store imports. |
+| 5. Message listener | Add `Handler`, `Listen`, `Addr`, `Close` and `Wait`. Publish a runnable echo example in package `p2p_test`. | M2 and E1. No new runtime dependencies. |
+| 6. First consumer | Route `Node.PeerID` through `p2p.Call`. Keep inbound JSON dispatch and streaming object operations on the existing node port. | H1, H2 and R1. Remove duplicate hello connection management. |
+| 7. Adoption review | Publish the example, measured results and any incompatibilities. Decide whether to retain or revise the API. | E2 and B1. Document what was actually observed and any checks still pending. |
+
+### Test matrix
+
+Use loopback addresses with port zero. Synchronize using accepted connections,
+channels and context cancellation. Use timeouts to bound failures and avoid
+sleep-based ordering. Retain the legacy command build.
+
+| ID | Scenario and expected result |
+| --- | --- |
+| F1 | Pin v1 header bytes for zero and exactly 1 MiB. Reject 1 MiB + 1. Retain [fragmentation, adjacent frames and truncation tests](../../pkg/p2p/frame_test.go). |
+| H1 | Bind a real node on `127.0.0.1:0`, send a v1 hello without an ID and verify the bound address, reply ID and connection close. Check outbound `PeerID` includes the sender ID and rejects wrong types and missing IDs. |
+| C1 | Cancel while dialing, writing and reading. Use a controlled dialer and `net.Pipe`. Confirm blocked operations return, errors remain identifiable and the connection closes once, including when release races cancellation. |
+| C2 | Capture deadlines after a delayed dial. Verify a shared absolute budget for messages and separate budgets for object I/O. An earlier parent deadline always wins. Simulate deadline setup failure and check cleanup. |
+| L1 | Hold 32 accepted connections, reject the next without invoking a handler, release one and demonstrate a new admission. A malformed frame affects only its connection. |
+| L2 | Trigger concurrent close and wait during active work. Check context cancellation, socket release, worker exit and the final result. Inject an accept error and confirm that wait reports it and readiness fails. |
+| M1 | Exercise binary, empty and maximum replies, malformed headers, truncation, oversized requests before dialing, earlier deadlines and a canceled caller. Check errors with `errors.Is`. |
+| M2 | Check synchronous bind failure, nil handler rejection, independent concurrent requests, oversized replies and handler errors. Private error text must never cross the wire. |
+| E1 | Run an independent module with a local `replace` as in the [investigation](../rfcs/0002-p2p-evidence.md#reproduce-the-checks). Start two listeners and call both ways using only the public package, with no HTTP, storage or explicit dispatch loops. |
+| H2 | Run a baseline Go caller against a candidate node and a candidate caller against a baseline node. Compare each returned ID with the listening node's ID. Build each caller inside its own source tree because `internal/node` is private. |
+| R1 | Pass all eight binary transfer and rollback cases, [SIGKILL recovery](../../internal/node/restart_test.go), [partial reconciliation metrics](../../internal/httpapi/observability_test.go) and the 64 MiB transfer boundary. |
+| E2 | Ask a Go developer unfamiliar with the library to run echo and change the reply using package docs alone. Target ten minutes. Record elapsed time, interventions and confusing steps. |
+| B1 | Compare the same loopback benchmark at step 1 and step 6 on the same host. Report ranges and medians for ns/op, B/op and allocs/op. Investigate regressions before expanding scope. |
+
+## Reproduction
+
+Run from a clean checkout containing the step 1 tests. Keep the same
+benchmark fixture on both revisions. Use one work directory across the
+following commands.
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/base"
+git archive 57aa29a | tar -x -C "$work/base"
+(cd "$work/base" && go build -o "$work/baseline" ./cmd/storgod)
+go version
+go env GOOS GOARCH
+go test -count=1 -race ./pkg/p2p ./internal/node
+go test ./internal/node -run '^$' -bench '^BenchmarkPeerID$' -benchmem \
+  -benchtime=1s -count=5 -cpu=2 > "$work/before.txt"
+```
+
+On each integration branch, rebuild the candidate and enable the
+[opt-in compatibility matrix](../../cmd/storgod/compatibility_test.go).
+The matrix covers push, fetch and rollback. H2 requires a separate hello
+check because the daemon CLI has no `PeerID` command.
+
+```sh
+make check
+go build -o "$work/candidate" ./cmd/storgod
+STORGO_BASELINE_BIN="$work/baseline" STORGO_CANDIDATE_BIN="$work/candidate" \
+  go test ./cmd/storgod -run '^TestBinaryCompatibility$' -count=1 -v
+go test ./internal/node -run '^$' -bench '^BenchmarkPeerID$' -benchmem \
+  -benchtime=1s -count=5 -cpu=2 > "$work/after.txt"
+```
+
+## Rollback and decision
+
+On a compatibility failure, stop promotion and isolate the first failing
+step. Revert dependent changes in reverse order, starting with the Storgo
+integration. Keep the characterization suite. To roll back a running node,
+stop the candidate, start the baseline on the same directory and compare
+its ID and acknowledged bytes. Never run both against one root.
+
+Retain the public API only if external consumers can use it independently
+and Storgo shares its TCP lifecycle. Otherwise revise the experiment before
+adding server automation. No disk migration, discovery, authentication
+scheme or new transport is part of this plan.

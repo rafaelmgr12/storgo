@@ -1,9 +1,9 @@
 # Storgo roadmap
 
 **v0.4 is complete.** All five [completion checks](#v04-completion-checks)
-are done. [RFC 0002](rfcs/0002-peer-messaging.md) proposes testing a reusable
-Go messaging API before starting [automatic replication](#v05--automatic-replication).
-The proposal is open for review.
+are done. The [peer messaging experiment](plans/0002-peer-messaging.md)
+will test a reusable Go API before work on
+[automatic replication](#v05--automatic-replication).
 
 | Milestone | Status | What users can do or expect |
 | --- | --- | --- |
