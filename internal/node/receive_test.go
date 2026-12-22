@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-func testNode(t *testing.T) *Node {
+func testNode(t testing.TB) *Node {
 	t.Helper()
 	n, err := New(t.TempDir(), "127.0.0.1:0")
 	if err != nil {
