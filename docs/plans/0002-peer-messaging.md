@@ -92,8 +92,40 @@ ID against the step 3 baseline (`b9d2f28`) and the candidate daemon, both
 from this checkout and from an independent Go module with a local replace.
 All eight binary compatibility and rollback cases passed.
 
-Step 5 adds public `p2p.Listen` and a two-way echo example. The existing
-`Node.PeerID` implementation stays in place until step 6.
+## Step 5 results
+
+The [public listener](../../pkg/p2p/listener.go) uses the existing TCP
+owner and v1 frame codec. M2 passed 100 runs under the race detector.
+The [binding and echo tests](../../pkg/p2p/listener_test.go) cover nil
+handlers, occupied ports and empty through maximum messages. The
+[wire and shutdown tests](../../pkg/p2p/listener_lifecycle_test.go) check
+independent calls, cancellation and silent closure on malformed requests,
+oversized replies and private handler errors.
+
+For E1, the [two-way echo](../../pkg/p2p/example_test.go) passed in a
+separate Go module. Two independent processes built with `-race` also
+exchanged their loopback addresses and verified a reply in each direction.
+Both used only the public package and the Go standard library. All eight
+binary compatibility and rollback cases passed against `5e3c193`.
+
+To repeat the external example from the repository root, run the following
+in a shell with Go installed.
+
+```sh
+repo=$(pwd)
+work=$(mktemp -d)
+cp pkg/p2p/example_test.go "$work/"
+(
+  cd "$work" || exit 1
+  go mod init example.com/echo
+  go mod edit -require github.com/rafaelmgr12/storgo@v0.0.0 \
+    -replace "github.com/rafaelmgr12/storgo=$repo"
+  go test -race -count=1 -v .
+)
+```
+
+Step 6 migrates `Node.PeerID` to `p2p.Call` while preserving the Storgo
+dispatcher and streaming object transfers.
 
 ## Delivery order
 

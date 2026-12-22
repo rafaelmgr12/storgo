@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Prototype in progress. [Call a peer from Go](../peer-messaging.md) with the experimental `p2p.Call`. The public listener is pending. |
+| Status | Experimental `p2p.Listen` and `p2p.Call` are available. [Run the two-way echo](../peer-messaging.md#run-a-two-way-echo). |
 | Delivery | [Tech Spec 0002](../tech-specs/0002-peer-messaging.md) · [Implementation Plan 0002](../plans/0002-peer-messaging.md) |
 | Date | 2026-12-21 |
 | Baseline | [`4b41ced`](https://github.com/rafaelmgr12/storgo/tree/4b41ced1e583862b930fc86642766193c1f2e491) · [Reproducible investigation](0002-p2p-evidence.md) |
@@ -24,9 +24,9 @@ The first exercise is an echo. The second is Storgo's real `hello` exchange.
 
 ## Proposed first use
 
-This is an API sketch. The [baseline example](0002-p2p-evidence.md#reproduce-the-checks)
-runs today. The following example would become an executable Go example
-in an external test package.
+The [runnable example](../../pkg/p2p/example_test.go) uses two peers.
+The sketch below uses one listener and prefixes its replies. Compare it
+with the [baseline example](0002-p2p-evidence.md#reproduce-the-checks).
 
 ```go
 func exchange(ctx context.Context) error {

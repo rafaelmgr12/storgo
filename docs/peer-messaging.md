@@ -1,10 +1,49 @@
-# Call a peer from Go
+# Exchange messages between Go peers
 
-The experimental [`p2p.Call`](../pkg/p2p/call.go) function sends one message
-to a TCP address and returns one reply. The caller needs only a context,
-a destination and the bytes to send. Both peers must agree on the payload
-format. Use a trusted network because the connection has no encryption
-or authentication.
+Use [`p2p.Listen`](../pkg/p2p/listener.go) to handle incoming messages and
+[`p2p.Call`](../pkg/p2p/call.go) to send one request and receive one reply.
+Both can run in the same program. The API is experimental. Use a trusted
+network because the connection has no encryption or authentication.
+
+## Run a two-way echo
+
+From the repository root, run the [Go example](../pkg/p2p/example_test.go).
+It starts two peers on loopback, sends a message in each direction and
+checks both replies. It needs no daemon, HTTP server or data directory.
+
+```sh
+go test -v -count=1 -run '^ExampleListen$' ./pkg/p2p
+```
+
+The handler controls the payload. For example, to prefix each reply,
+change the echo handler in the example and update its expected output.
+
+```go
+echo := func(_ context.Context, msg []byte) ([]byte, error) {
+    return append([]byte("echo: "), msg...), nil
+}
+```
+
+For separate programs, call `p2p.Listen("127.0.0.1:0", echo)` in each
+process and share each listener's `Addr()` with the other program. Use
+the destination's listening address in `p2p.Call` for each direction.
+An outgoing connection's source port can differ from the listening port.
+
+### Handling requests
+
+- Listen returns bind errors immediately. It accepts up to 32 concurrent
+  connections and closes excess connections without queuing requests.
+  Each connection has 30 seconds from acceptance through the reply.
+- Each handler owns its request slice and can return it directly. Leave
+  the reply unchanged after returning. Protect shared state because
+  handlers can run concurrently.
+- A handler error or oversized reply closes the connection silently.
+  If a caller needs a reason for rejection, encode it in a normal reply.
+  Invalid frames never reach the handler.
+- Honor `ctx.Done()` on timeout or shutdown. A caller disconnect may only
+  become visible during later I/O. Call `Close()` outside handlers to cancel
+  active work and wait for completion. `Wait()` waits without stopping the
+  listener. Both return the terminal accept error or nil on intentional close.
 
 ## Try a Storgo hello
 
@@ -34,7 +73,7 @@ The application decodes the JSON reply and checks for an `ok` response
 with a nonempty `node_id`. Other applications can exchange arbitrary
 binary messages with peers that understand them.
 
-## Limits and failures
+## Outbound limits and failures
 
 - Each call opens a fresh TCP connection. Dial, write and read share
   30 seconds, shortened by an earlier context deadline. Cancel the
@@ -48,5 +87,5 @@ binary messages with peers that understand them.
 - A lost reply can follow a completed operation. Call never retries.
   Check whether repeating the operation is safe before trying again.
 
-The [implementation plan](plans/0002-peer-messaging.md) tracks the public
-listener and the migration of Storgo's own `PeerID` caller.
+The [implementation plan](plans/0002-peer-messaging.md) tracks the migration
+of Storgo's own `PeerID` caller.

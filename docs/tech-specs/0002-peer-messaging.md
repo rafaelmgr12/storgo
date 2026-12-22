@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | RFC 0002 experiment. [`p2p.Call`](../../pkg/p2p/call.go) is available. Public listener support is pending. |
+| Status | RFC 0002 experiment. [`p2p.Call`](../../pkg/p2p/call.go) is available. The [public listener](../../pkg/p2p/listener.go) is available. |
 | Parent | [RFC 0002](../rfcs/0002-peer-messaging.md) · [Investigation](../rfcs/0002-p2p-evidence.md) · [Implementation Plan 0002](../plans/0002-peer-messaging.md) |
 | Baseline | [`57aa29a`](https://github.com/rafaelmgr12/storgo/tree/57aa29a933322264a1ee4b93704b5c23fe4536a9) |
 | Compatibility | Go 1.21.5, standard library, TCP v1, existing CLI, HTTP and storage contracts |
@@ -12,7 +12,7 @@
 A program can send one opaque message to an explicit TCP address and receive
 one reply. A second program can accept calls with one handler. Both programs
 can play either role. No HTTP service, storage directory or peer identity
-is required. The proposed surface in `github.com/rafaelmgr12/storgo/pkg/p2p`
+is required. The experimental API in `github.com/rafaelmgr12/storgo/pkg/p2p`
 is shown below with method bodies omitted.
 
 ```go
