@@ -7,7 +7,7 @@
 **Goal.** Let a Go program exchange messages using `p2p.Listen` and
 `p2p.Call`, with Storgo as the first application to reuse the connection
 code. Start from [`57aa29a`](https://github.com/rafaelmgr12/storgo/tree/57aa29a933322264a1ee4b93704b5c23fe4536a9).
-The public API remains experimental until the final review.
+The [adoption review](../rfcs/0002-peer-messaging.md#adoption-review) retains the API as experimental.
 
 ## Step 1 results
 
@@ -153,7 +153,40 @@ unchanged step 1 benchmark (Go 1.26.12, AMD EPYC 9V74, `-cpu=2`).
 Timing ranges overlap. Switching the caller to `p2p.Call` left median
 bytes and allocations unchanged from step 5. The increase over step 1
 was already present after [inbound extraction](#step-3-results).
-The independent developer exercise and adoption decision remain for step 7.
+
+## Step 7 results
+
+The [RFC decision](../rfcs/0002-peer-messaging.md#adoption-review) retains
+the current API as experimental. The engineering checks below used the
+merged step 6 implementation (`d0aac13`). The runnable example and package
+overview were added during this review.
+
+| Check | Evidence |
+| --- | --- |
+| External use (E1) | In a separate Go module with a local replace, the [single-call example](../../examples/peer-echo/main.go) printed `hello` and then `echo: hello` after changing the handler. The [two-way example](../../pkg/p2p/example_test.go) passed under the race detector. |
+| Compatibility (H2, R1) | Both directions of `PeerID` and all eight binary transfer and rollback cases passed against each of `57aa29a` and `c077259`. The race suite passed, including the 64 MiB boundary, abrupt restart and mixed replication outcomes. |
+| Cost (B1) | [Results and raw samples](../benchmarks/0002-peer-messaging.md) compare steps 1, 5 and 6. Per exchange, step 6 allocated 864 more bytes and 11 more objects than step 1. Median loopback time increased by about 12% in both series. |
+| First use (E2) | Pending. No independent developer has run the exercise. Elapsed time, interventions and points of confusion are unknown. |
+
+### Independent first-use check
+
+The original package overview listed the public API alongside the legacy
+transport without identifying a starting point. Running `ExampleListen`
+reported a pass but hid the replies. The [package overview](../../pkg/p2p/doc.go)
+now points to a command that prints the reply. The automated check above
+only verifies the examples.
+
+Give a Go developer unfamiliar with the package a clean checkout with Go
+installed. Start the clock when they receive the following task.
+
+> Using only `go doc ./pkg/p2p` and the example it identifies, run the echo.
+> Change the handler so the reply includes a prefix of your choice. Run it
+> again and show the original and modified replies.
+
+Record the revision, Go version, elapsed time through the second reply,
+any help given and any confusing steps. If unfinished, record where the
+participant stopped. The target is completion within ten minutes without
+help. Add the observation here before reconsidering adoption status.
 
 ## Delivery order
 

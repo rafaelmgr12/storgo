@@ -2,12 +2,42 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Experimental `p2p.Listen` and `p2p.Call` are available. [Run the two-way echo](../peer-messaging.md#run-a-two-way-echo). |
+| Status | [Adoption review](#adoption-review) complete for engineering checks. Independent usability check pending. |
 | Delivery | [Tech Spec 0002](../tech-specs/0002-peer-messaging.md) · [Implementation Plan 0002](../plans/0002-peer-messaging.md) |
 | Date | 2026-12-21 |
 | Baseline | [`4b41ced`](https://github.com/rafaelmgr12/storgo/tree/4b41ced1e583862b930fc86642766193c1f2e491) · [Reproducible investigation](0002-p2p-evidence.md) |
 | First consumer | Storgo's existing TCP peer protocol |
-| Decision | Prioritize a small Go messaging library before adding automatic replication to the server. |
+| Decision | Retain the experimental `p2p.Listen` and `p2p.Call` API for explicit peers on trusted networks. |
+
+## Adoption review
+
+**Keep the current API experimental.** The [echo](../peer-messaging.md#run-and-change-a-reply)
+works outside the Storgo module using only the public package and the Go
+standard library. [Node.PeerID](../../internal/node/protocol.go) uses the
+same `Call` function. Both the public listener and the Storgo dispatcher
+use [one TCP implementation](../../internal/peerconn) for deadlines,
+cancellation and shutdown. There is no second listener on the node port.
+
+The [verification record](../plans/0002-peer-messaging.md#step-7-results)
+covers mixed-version calls, object transfer and rollback. We found no
+wire or storage incompatibility in those cases. Existing users should
+account for the single 30-second hello budget across dialing and I/O.
+The older `NewTCPTransport` decoder uses a separate wire format.
+
+The [measurements](../benchmarks/0002-peer-messaging.md) show higher
+allocation counts and a higher median loopback time than step 1. Retain
+the handler cancellation and cleanup guarantees. The [first-use exercise](../plans/0002-peer-messaging.md#independent-first-use-check)
+still needs a Go developer unfamiliar with the library. Revisit the
+documentation or API if they cannot finish independently in ten minutes.
+
+| Review question | Decision and evidence |
+| --- | --- |
+| Is one reply sufficient? | Yes for echo and Storgo hello. Both finish after one frame in each direction. |
+| Does the handler need a remote address? | Neither consumer uses it. Keep the signature small. Revisit when a concrete diagnostic needs it. An address cannot establish identity. |
+| Should streaming be public? | Keep it inside Storgo. Only the object protocol needs raw bodies, verified publication and acknowledgements. Revisit for an independent streaming consumer. |
+
+Keep discovery, pooling and automatic replication outside this decision.
+Use trusted networks only. Peers still lack authentication and encryption.
 
 ## What should be easy?
 
@@ -22,7 +52,7 @@ Start with **one request and one reply per connection** in the existing
 to a second application before adding discovery or a replication scheduler.
 The first exercise is an echo. The second is Storgo's real `hello` exchange.
 
-## Proposed first use
+## First use
 
 The [runnable example](../../pkg/p2p/example_test.go) uses two peers.
 The sketch below uses one listener and prefixes its replies. Compare it
@@ -53,7 +83,7 @@ Each request opens a fresh TCP connection. There is no persistent session
 or automatic return route. The source port of an outgoing connection can differ from the listening
 port. Reverse calls need a separately advertised listening address.
 
-| Proposed API | Contract |
+| Experimental API | Contract |
 | --- | --- |
 | `Listen(addr string, handle Handler) (*Listener, error)` | Bind synchronously, reject nil handlers, start accepting and return bind errors directly. |
 | `type Handler func(context.Context, []byte) ([]byte, error)` | Receive one complete message per invocation. Different calls may run concurrently. Return one reply or abort the exchange. |
@@ -64,13 +94,11 @@ port. Reverse calls need a separately advertised listening address.
 
 ## Why start here?
 
-The [investigation](0002-p2p-evidence.md) found a mismatch. The public
-constructor `NewTCPTransport` starts the experimental transport when paired
-with `ListenAndAccept`.
-Its decoder can split a single message or combine two. The daemon already
-handles fragmentation correctly but keeps its connection lifecycle inside
-`internal/node`. An external caller could read a real node ID only after
-supplying the missing connection and protocol code in our experiment.
+At the [investigation baseline](0002-p2p-evidence.md), the legacy
+`NewTCPTransport` decoder could split a single message or combine two.
+The daemon handled fragmentation but kept connection management inside
+`internal/node`. An external caller had to supply connection and protocol
+code to read a real node ID.
 
 The design should hide dialing, deadlines, framing and cleanup while leaving
 payload meaning to each application. That gives us a concrete test of value
@@ -91,15 +119,14 @@ flowchart TD
 
 ### Keep one TCP implementation
 
-Extract the connection code from [node.go](../../internal/node/node.go) and
-[transfer.go](../../internal/node/transfer.go) into an internal package shared
-by both callers. Keep it independent of `pkg/p2p` to avoid an import cycle.
+The shared [internal package](../../internal/peerconn) owns connections
+for both callers. It stays independent of `pkg/p2p` to avoid an import cycle.
 It lends a connected stream to a callback for one operation, owns cancellation
 and closes the connection exactly once. It has no knowledge of JSON or files.
 Keep [frame.go](../../pkg/p2p/frame.go) as the single v1 framing implementation.
 
-For the first integration, Storgo's outbound `PeerID` can encode its existing
-`hello`, call the public function and validate `ok` and a nonempty ID. Storgo
+Storgo's outbound `PeerID` encodes its existing `hello`, calls the public
+function and validates `ok` and a nonempty ID. Storgo
 still owns its inbound protocol dispatcher. **Do not start a second listener**
 on the node's P2P port. The node needs the shared connection callback because
 `put` and `get` include a body beyond the first frame.
@@ -129,7 +156,7 @@ node IDs, HTTP behavior and replication counters stay with Storgo.
 - Give a call one 30-second budget across dial, write and read, shortened
   by an earlier context deadline. Canceling closes the socket to unblock I/O.
   Preserve `errors.Is` for context and framing errors. This total budget is
-  stricter than today's separate dial and I/O timeouts. Preserve the existing
+  stricter than the original separate dial and I/O timeouts. Preserve the existing
   timing for object transfers during migration and test slow dialing separately.
 - The handler context ends on local timeout or listener shutdown. Remote
   cancellation may only become visible on the next I/O. A handler must
@@ -157,9 +184,10 @@ node IDs, HTTP behavior and replication counters stay with Storgo.
 | Adopt [go-libp2p Host](https://pkg.go.dev/github.com/libp2p/go-libp2p/core/host#Host) | Provides peer IDs, protocol handlers and streams | A migration needs an identity and wire compatibility plan. Compare it in a separate prototype if authenticated peers, multiplexing or NAT traversal become required. |
 | Add discovery first | Saves manual address exchange | Adds address freshness and trust decisions while callers still manage I/O. Start with explicit addresses. Evaluate LAN discovery when manual configuration becomes the measured obstacle. |
 
-## Proposed implementation sequence
+## Original acceptance criteria
 
-Each row is a future reviewable change. This RFC changes documentation only.
+The [implementation plan](../plans/0002-peer-messaging.md) maps these
+criteria to seven steps and records the checks for each step.
 
 | Step | Acceptance check |
 | --- | --- |
@@ -169,14 +197,5 @@ Each row is a future reviewable change. This RFC changes documentation only.
 | 4. Use it in Storgo | Run `PeerID` both ways against the baseline. Retain streaming push and fetch. Pass `make check`, the [eight compatibility cases](../../cmd/storgod/compatibility_test.go), abrupt restart and mixed outcome tests. |
 | 5. Review before expanding | Have a Go developer unfamiliar with the package run echo and change the reply using only package docs. Target ten minutes. Record time and points of confusion. Compare allocations and latency of the old and new hello paths under identical conditions. |
 
-**Decision after the experiment.** Keep the public API if the external
-example and the daemon share the same connection code and the compatibility
-checks pass. If the API merely wraps frames while duplicating lifecycle code,
-keep the extraction internal and revise the example. Roll back by reverting
-the integration first. No data migration or peer upgrade should be needed.
-
-**Questions for review.** Is one reply sufficient for the first independent
-consumer? Should a handler receive the remote address for diagnostics?
-What use case would justify a public streaming API beyond Storgo's internal
-transfer path? Defer connection pools, discovery and automatic replication
-until we have evidence for the next decision.
+If interoperability breaks, follow the [rollback plan](../plans/0002-peer-messaging.md#rollback-and-decision).
+No disk migration or coordinated peer upgrade is required.

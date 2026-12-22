@@ -1,9 +1,10 @@
 # Storgo roadmap
 
 **v0.4 is complete.** All five [completion checks](#v04-completion-checks)
-are done. The [peer messaging experiment](plans/0002-peer-messaging.md)
-will test a reusable Go API before work on
-[automatic replication](#v05--automatic-replication).
+are done. Storgo uses the [experimental Go messaging API](peer-messaging.md)
+for peer identity requests. The [adoption review](rfcs/0002-peer-messaging.md#adoption-review)
+records the results and the pending first-use check. Automatic replication
+remains proposed.
 
 | Milestone | Status | What users can do or expect |
 | --- | --- | --- |
