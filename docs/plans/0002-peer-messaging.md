@@ -12,8 +12,7 @@ The public API remains experimental until the final review.
 ## Step 1 results
 
 [F1](../../pkg/p2p/frame_test.go) and [H1](../../internal/node/hello_test.go)
-passed on unchanged production code from `57aa29a`. The next change is
-outbound TCP ownership. The public API and its usability review are pending.
+passed on unchanged production code from `57aa29a`.
 
 On 2026-12-22, five one-second runs of `BenchmarkPeerID` on Linux amd64
 (Go 1.26.12, AMD EPYC 9V74, `-cpu=2`) measured one fresh loopback connection
@@ -28,6 +27,27 @@ setup. Allocations include both sides of the exchange.
 | allocs/op | 62, 62, 62, 62, 62 | 62 |
 
 Use these as a local reference. Rerun both revisions together for B1.
+
+## Step 2 results
+
+[Outbound TCP](../../internal/peerconn/outbound.go) now owns dialing,
+deadlines, cancellation and cleanup. The node supplies a synchronous
+protocol callback. [C1 and C2](../../internal/peerconn/outbound_test.go)
+passed 100 runs under the race detector. The node tests also passed with
+verified readers, cancellation during acknowledgement and a lost reply.
+The next step is inbound TCP ownership. The public messaging API is pending.
+
+Against the phase 1 baseline (`02e034f`), both directions of `PeerID`
+returned the listening node's ID. All eight binary compatibility and
+rollback cases passed. Five local runs per revision with the step 1
+benchmark settings gave the following results on Linux amd64.
+
+| Revision | Median ns/op (range) | Median B/op (range) | allocs/op |
+| --- | --- | --- | --- |
+| Before extraction | 103859 (101068–108386) | 3359 (3359–3362) | 62 |
+| After extraction | 103695 (100155–107696) | 3336 (3335–3337) | 61 |
+
+The timing ranges overlap. Repeat B1 after the public API integration.
 
 ## Delivery order
 
