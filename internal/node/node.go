@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/peerconn"
 	"github.com/rafaelmgr12/storgo/internal/store"
@@ -17,23 +15,17 @@ import (
 
 var _ transferStore = (*store.ObjectStore)(nil)
 
-const inboundTimeout = 30 * time.Second
-
 // Node provides explicit-peer object replication over TCP. Node IDs are not
 // authenticated; use only on a trusted network. Automatic discovery and repair
 // are not provided.
 type Node struct {
-	ID            string
-	root          string
-	store         *store.ObjectStore
-	listener      net.Listener
-	mu            sync.Mutex
-	replication   ReplicationStats
-	connections   map[net.Conn]struct{}
-	closed        bool
-	acceptStopped bool
-	wg            sync.WaitGroup
-	slots         chan struct{}
+	ID       string
+	root     string
+	store    *store.ObjectStore
+	listener *peerconn.Listener
+
+	mu          sync.Mutex
+	replication ReplicationStats
 }
 
 // New starts a node listening on addr. Close it when no longer needed.
@@ -42,32 +34,27 @@ func New(root, addr string) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	l, err := net.Listen("tcp", addr)
+	n := &Node{
+		ID:    id,
+		root:  root,
+		store: store.NewObjectStore(filepath.Join(root, "storage")),
+	}
+	l, err := peerconn.Listen(addr, func(_ context.Context, rw io.ReadWriter) {
+		n.transfers().serve(rw)
+	})
 	if err != nil {
 		return nil, err
 	}
-	n := &Node{
-		ID:          id,
-		root:        root,
-		store:       store.NewObjectStore(filepath.Join(root, "storage")),
-		listener:    l,
-		connections: make(map[net.Conn]struct{}),
-		slots:       make(chan struct{}, 32),
-	}
-	n.wg.Add(1)
-	go n.accept()
+	n.listener = l
 	return n, nil
 }
 
-func (n *Node) Addr() string { return n.listener.Addr().String() }
+func (n *Node) Addr() string { return n.listener.Addr() }
 
 // Ready reports whether the node is open and its data directory is available.
 // It does not check peer availability or guarantee that writes will succeed.
 func (n *Node) Ready() error {
-	n.mu.Lock()
-	closed := n.closed || n.acceptStopped
-	n.mu.Unlock()
-	if closed {
+	if n.listener == nil || !n.listener.Ready() {
 		return errors.New("node closed")
 	}
 	info, err := os.Stat(n.root)
@@ -80,55 +67,8 @@ func (n *Node) Ready() error {
 	return nil
 }
 
-func (n *Node) accept() {
-	defer n.wg.Done()
-	defer func() { n.mu.Lock(); n.acceptStopped = true; n.mu.Unlock() }()
-	for {
-		c, err := n.listener.Accept()
-		if err != nil {
-			return
-		}
-		select {
-		case n.slots <- struct{}{}:
-		default:
-			c.Close()
-			continue
-		}
-		n.mu.Lock()
-		if n.closed {
-			n.mu.Unlock()
-			<-n.slots
-			c.Close()
-			return
-		}
-		n.connections[c] = struct{}{}
-		n.wg.Add(1)
-		n.mu.Unlock()
-		go func() {
-			defer n.wg.Done()
-			defer func() { n.mu.Lock(); delete(n.connections, c); n.mu.Unlock(); c.Close(); <-n.slots }()
-			_ = c.SetDeadline(time.Now().Add(inboundTimeout))
-			n.transfers().serve(c)
-		}()
-	}
-}
-
-// Close stops accepting requests and closes in-flight server connections.
-func (n *Node) Close() error {
-	n.mu.Lock()
-	if n.closed {
-		n.mu.Unlock()
-		return nil
-	}
-	n.closed = true
-	err := n.listener.Close()
-	for c := range n.connections {
-		c.Close()
-	}
-	n.mu.Unlock()
-	n.wg.Wait()
-	return err
-}
+// Close stops admission and waits for in-flight server connections to exit.
+func (n *Node) Close() error { return n.listener.Close() }
 
 // Put writes a local object and returns its content identifier.
 func (n *Node) Put(r io.Reader) (string, error)      { return n.store.Put(r) }
