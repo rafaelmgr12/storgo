@@ -84,8 +84,8 @@ Start one 30-second budget **before dialing** for `Call`. An earlier caller
 deadline wins. Use `DialContext`, then set the connection deadline to that
 same absolute time. Close immediately if setting it fails. Arrange for
 context cancellation to interrupt blocked reads and writes. Normal return
-and cancellation share one close function, following the existing
-[`context.AfterFunc` and `sync.OnceFunc` pattern](../../internal/node/transfer.go).
+and cancellation share one close function, as implemented by
+[`context.AfterFunc` and `sync.OnceFunc`](../../internal/peerconn/outbound.go).
 Stop the cancellation callback and release the connection on every exit.
 A listener owns only inbound work. Outbound concurrency belongs to the caller.
 
