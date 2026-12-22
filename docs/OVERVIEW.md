@@ -1277,7 +1277,7 @@ Eles não representam necessariamente versões publicadas.
 | v0.4 | Reliability and Observability | Implementado |
 | RFC 0002 | Reusable Peer Messaging | Selecionado para protótipo |
 | v0.5 | Automatic Replication | Proposto |
-| v0.6 | Discovery and Scaling | Proposto |
+| v0.6 | One-way Folder Sync | Proposto |
 
 ### 18.1. v0.1 — Local Storage
 
@@ -1318,47 +1318,29 @@ A API pública proposta ainda não está disponível. Consulte a
 
 ### 18.6. v0.5 — Automatic Replication
 
-A proposta é evoluir da replicação explícita para o gerenciamento automático
-de réplicas. O diagrama ilustra um fluxo futuro, não componentes disponíveis
-na v0.4.
+A proposta inicial mantém uma cópia local e registra a entrega pendente
+para um destino configurado. As pendências sobrevivem à reinicialização.
+A origem limita transferências simultâneas e aumenta o intervalo entre
+tentativas após falhas temporárias.
 
 ```mermaid
 flowchart TD
-    Upload[Upload] --> Storage[Local Storage]
-    Storage --> Scheduler[Replication Scheduler]
-    Scheduler --> B[Node B]
-    Scheduler --> C[Node C]
-    Scheduler --> D[Node D]
-    B --> Monitor[Replica Monitoring]
-    C --> Monitor
-    D --> Monitor
-    Monitor --> Check{Replica target reached?}
-    Check -->|No| Repair[Background Repair]
-    Repair --> Scheduler
-    Check -->|Yes| Healthy[Healthy]
+    Upload[Local object] --> Queue[Persist pending delivery]
+    Queue --> Send[Send to configured peer]
+    Send --> Check{Matching receipt?}
+    Check -->|Yes| Done[Object confirmed]
+    Check -->|Temporary failure| Retry[Wait before retry]
+    Retry --> Send
+    Check -->|Wrong destination| Blocked[Report blocked delivery]
 ```
 
-Funcionalidades propostas:
+### 18.7. v0.6 — One-way Folder Sync
 
-- Definir a quantidade desejada de réplicas e como contar a cópia local.
-- Persistir a configuração de réplicas e peers.
-- Agendar a replicação após o upload.
-- Recuperar cópias ausentes em segundo plano.
-- Limitar a concorrência e espaçar progressivamente as novas tentativas.
-- Retomar a replicação quando um peer voltar a ficar disponível.
-
-### 18.7. v0.6 — Discovery and Scaling
-
-Possíveis evoluções:
-
-- Descoberta automática de peers.
-- Estratégias de posicionamento e distribuição de objetos entre nós.
-- Divisão de objetos em partes (*chunks*).
-- Recuperação parcial e downloads paralelos.
-- Avaliação de tabelas hash distribuídas (DHT).
-
-Essas funcionalidades dependem de avaliação técnica e medições que
-justifiquem a adoção.
+Associar cada objeto a um caminho relativo e à revisão de origem. Confirmar
+o arquivo somente após gravá-lo na pasta de destino. Preservar edições em
+conflito e manter exclusões locais. A [visão de produto](product/vision.pt-BR.md)
+e o [roadmap](ROADMAP.md#proposed-next-milestones) detalham as próximas
+etapas e explicam por que adiar a descoberta de nós e os estudos de escala.
 
 ## 19. Limitações atuais
 

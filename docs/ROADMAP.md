@@ -6,14 +6,27 @@ for peer identity requests. The [adoption review](rfcs/0002-peer-messaging.md#ad
 records the results and the pending first-use check. Automatic replication
 remains proposed.
 
+**[First sync test](product/vision.md).** Can someone save a file on a laptop while their
+desktop is off, then tell when that version is available in the desktop
+folder? Start with two computers owned by one person on a trusted LAN.
+Both services must be online together to transfer data. Use test files
+and keep independent backups. At each milestone check whether users can
+identify the latest copy, explain pending work and recover from failure.
+
 | Milestone | Status | What users can do or expect |
 | --- | --- | --- |
 | [v0.1 — Local storage](v0.1.md) | Implemented | Store immutable objects by content and verify them on disk. |
 | [v0.2 — Distributed storage](v0.2.md) | Implemented | Push and fetch whole objects between explicitly selected nodes. |
 | [v0.3 — Developer experience](v0.3.md) | Implemented | Run nodes and use the CLI, HTTP API or Compose walkthrough. |
 | [v0.4 — Reliability and observability](v0.4-observability.md) | Implemented | Inspect HTTP requests and individual push outcomes, and reconcile explicit peers. |
-| [v0.5 — Automatic replication](#v05--automatic-replication) | Proposed | Maintain a desired replica count after upload and peer outages. |
-| [v0.6 — Discovery and scaling](#v06--discovery-and-scaling) | Proposed | Evaluate discovery, placement and chunking against measured workloads. |
+| [v0.5 — Automatic replication](#v05--automatic-replication) | Proposed | Resume pending object delivery to one configured desktop after a restart or outage. |
+| [v0.6 — One-way folder sync](#v06--one-way-folder-sync) | Proposed | Open the latest delivered file on the desktop and see any conflicts. |
+| [v0.7 — Secure pairing](#v07--secure-pairing) | Proposed | Approve or revoke devices and limit their access to specific folders. |
+| [v0.8 — Self-hosted delivery](#v08--self-hosted-delivery) | Proposed | Store a file on a third device when the laptop and desktop are never online together. |
+| [v0.9 — Desktop pilot](#v09--desktop-pilot) | Proposed | Set up a folder and tell when it is safe to turn off the sender. |
+| [v1.0 — Independent operation](#v10--independent-operation) | Target | Run direct and self-hosted storage without a vendor account or internet access. |
+| [Managed delivery](#managed-delivery) | Research | Evaluate an optional paid service for people without an always-on device. |
+| [Discovery and scaling](#discovery-and-scaling) | Deferred | Revisit once the folder pilot identifies a bottleneck. |
 
 Checked items describe merged functionality or recorded verification for
 `storgod`. Milestones describe engineering progress, not release tags.
@@ -123,21 +136,114 @@ performance measurements predate #30.
 
 ## Proposed next milestones
 
-The [original brief](technical-assessment.md) placed discovery and scaling
-in v0.5. The current proposal prioritizes automatic recovery on explicitly
-configured peers before introducing discovery.
+The [original brief](technical-assessment.md) proposed discovery and scaling.
+First test automatic delivery and file availability with a fixed destination.
+Keep object storage independent of folder names and version policy.
+The open-source local and self-hosted modes should work independently
+of any managed service, including during setup and recovery.
+
+Before building the queue, draft RFC 0003 on delivery guarantees, restart
+behavior and the distinction between receiving an object, accepting
+responsibility for onward delivery and publishing a revision in a folder.
+Ask five people about their last real transfer. Record whether their
+devices were ever online together on the same network.
 
 ### v0.5 — Automatic replication
 
-- [ ] Define how the local copy counts toward the replica target and what
-  an upload acknowledgement guarantees when peers are offline.
-- [ ] Persist the desired replica count and peer set across restarts.
-- [ ] Schedule replication after upload and repair missing copies in the
-  background with bounded concurrency, retries and backoff.
-- [ ] Demonstrate that an offline peer catches up after returning without
-  a manual HTTP request. Verify the digest and avoid duplicate work after retry.
+- [ ] Opt in to one local object plus one named remote copy. Preserve the
+  local-only upload and manual replication APIs. Record the object ID and
+  intended destination durably before reporting that delivery is queued.
+  Expose pending, confirmed and blocked states, with the last error.
+- [ ] Recover pending work at startup. Bound concurrency, use backoff for
+  transient failures and stop retrying unsupported sizes or invalid targets.
+  Use the existing verified transfer path. Check the expected node ID as
+  well as the object ID. A node ID alone cannot authenticate a peer.
+- [ ] Start with the desktop off, queue an object, restart the sender, then
+  bring the desktop online. Verify the remote digest without a manual push.
+  Drop an acknowledgement and retry. Expect one stored object and no
+  outstanding work. A different node at the same address must never count
+  as the intended destination.
 
-### v0.6 — Discovery and scaling
+Confirmation records a past receipt. Periodic repair after a confirmed
+copy disappears and arbitrary replica counts are separate follow-ups.
+
+### v0.6 — One-way folder sync
+
+- [ ] Configure one source and one destination root locally. Scan at startup
+  and periodically. Track relative path, source revision and object ID.
+  Skip unstable writes and report files above the 64 MiB transfer limit.
+- [ ] Keep received paths inside the configured root, reject symlink escapes
+  and publish verified bytes atomically. Update a file only if it still
+  matches the previous delivery. Preserve both versions on a conflict.
+- [ ] Record the outcome for each path and revision durably. Show "available"
+  only after the receiver confirms publication of that revision. Replaying
+  a delivery must not duplicate a conflict or roll back a newer revision.
+  Keep destination edits local and leave deletions unpropagated.
+- [ ] Repeat the outage test with a real PDF. Open the desktop file and
+  compare its digest. Repeat with a conflicting desktop edit, an older
+  delayed revision and a failed folder write after successful object receipt.
+- [ ] Have five people try the workflow with test data. Record setup time,
+  time from reconnection to publication, requests for help and whether
+  they can tell which device holds the current version. Investigate any
+  false confirmation or lost edit before expanding scope.
+
+### v0.7 — Secure pairing
+
+- [ ] Complete the [security work](#security-before-untrusted-deployment).
+  Pair two devices locally, grant folder access and revoke it without
+  relying on a vendor account.
+- [ ] Test unknown and revoked peers, unauthorized HTTP requests, disallowed
+  destinations and writes outside the granted folder. Review internet
+  exposure separately before supporting remote access.
+
+### v0.8 — Self-hosted delivery
+
+Test whether people can leave a third device online when the laptop and
+desktop are used at different times.
+
+- [ ] Use a third `storgod` instance on a trusted LAN. Persist the bytes,
+  intended recipient, relative path and revision before confirming custody.
+  Define disk limits and retention. Never count custody as final delivery.
+- [ ] Start with the desktop off. Wait for custody, shut down the laptop,
+  restart the third node and only then start the desktop. Verify a single
+  correct file and return the final receipt when the laptop reconnects.
+- [ ] Simulate full storage and a lost receipt. Preserve the source, report
+  a blocked handoff when needed and avoid duplicate delivery on retry.
+
+### v0.9 — Desktop pilot
+
+- [ ] Support setup, pairing and folder selection without a terminal.
+  Explain offline peers, low disk space, conflicts and the last confirmed
+  revision. State when the sender may go offline.
+- [ ] Aim for four of five participants completing setup and identifying
+  the current copy unaided. Record repeat use after a week. Investigate
+  every false confirmation or lost edit before expanding the pilot.
+
+### v1.0 — Independent operation
+
+- [ ] With internet access disabled, install from a local package, pair,
+  transfer, restart and recover pending work for both direct and self-hosted storage.
+- [ ] Verify that upgrades preserve identities, files and pending work.
+  Document supported systems, limits, recovery and independent backups.
+  Confirm that delivered files remain readable after stopping Storgo.
+
+### Managed delivery
+
+[Managed delivery](product/vision.md#where-the-data-lives) is optional and
+outside the v1.0 requirements.
+
+- [ ] Validate demand for temporary, opt-in storage with people who lack
+  an always-on device. Estimate storage, egress, request and support
+  costs before selecting a provider. Keep provider code out of the core.
+- [ ] Before a paid pilot, review end-to-end encryption, key recovery,
+  metadata exposure, quotas, expiration, deletion and cancellation.
+  Never upload without consent. If a transfer expires before collection,
+  preserve the original and explain how to resend it.
+
+Defer mobile clients, two-way edits, public links and permanent managed
+storage until a specific use case justifies the work.
+
+### Discovery and scaling
 
 - [ ] Evaluate automatic discovery and placement across distinct nodes.
 - [ ] Measure whole-object transfer costs before choosing chunk boundaries,

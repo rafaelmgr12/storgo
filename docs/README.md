@@ -16,6 +16,7 @@ for the command list.
 
 ## Project planning
 
+- Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
 - [Current roadmap](ROADMAP.md) — v0.4 complete, v0.5 proposed
 - [RFC 0002 — Exchange messages between Go peers](rfcs/0002-peer-messaging.md) · [Investigation](rfcs/0002-p2p-evidence.md)
 - [Peer messaging adoption review](rfcs/0002-peer-messaging.md#adoption-review) · [Benchmark results](benchmarks/0002-peer-messaging.md)
