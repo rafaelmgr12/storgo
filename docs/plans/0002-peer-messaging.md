@@ -77,7 +77,23 @@ median. Comparing allocation profiles over 5,000 calls per revision traced
 the increase to per-connection deadlines, cancellation callbacks and
 single-close protection. Keep these guarantees and recheck the cost in B1.
 
-Step 4 adds the public `p2p.Call` API. Public `p2p.Listen` follows in step 5.
+## Step 4 results
+
+[`p2p.Call`](../../pkg/p2p/call.go) now exchanges one pair of v1 frames
+over `peerconn.Exchange`. Its only dependency outside the standard library
+is `internal/peerconn`. The [M1 tests](../../pkg/p2p/call_test.go) cover
+binary, empty and maximum messages, invalid and truncated replies,
+pre-dial validation, cancellation and an earlier caller deadline.
+The scripted peer keeps the connection open after complete replies to
+check that the caller finishes without waiting for EOF.
+
+The [hello example](../../examples/peer-hello/main.go) returned the expected
+ID against the step 3 baseline (`b9d2f28`) and the candidate daemon, both
+from this checkout and from an independent Go module with a local replace.
+All eight binary compatibility and rollback cases passed.
+
+Step 5 adds public `p2p.Listen` and a two-way echo example. The existing
+`Node.PeerID` implementation stays in place until step 6.
 
 ## Delivery order
 
