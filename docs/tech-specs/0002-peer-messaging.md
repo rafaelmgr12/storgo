@@ -126,7 +126,7 @@ Initialize the node's identity and store before dispatch can begin.
 
 | Path | Migration and invariant |
 | --- | --- |
-| `PeerID` | Marshal `{"type":"hello","node_id":"…"}`, use `p2p.Call` and require a JSON `ok` with a nonempty `node_id`. Keep accepting existing hello clients that omit their ID. The new total deadline applies here. |
+| [`Node.PeerID`](../../internal/node/protocol.go) | Marshal `{"type":"hello","node_id":"…"}`, use `p2p.Call` and require a JSON `ok` with a nonempty `node_id`. Keep accepting existing hello clients that omit their ID. Dial, write and read share one deadline. |
 | Push and fetch | Use the internal connection callback. Preserve the existing 30-second dial limit and separate 30-second I/O deadline after connection, shortened by the caller. Keep one control frame followed by exactly N raw body bytes when required. |
 | Integrity and metrics | Preserve the [64 MiB object limit and verified publication](0001-verified-object-transfers.md), matching push acknowledgement and [one count per completed push](../v0.4-observability.md#replication-outcomes). A hello or a generic call never increments those counters. |
 
