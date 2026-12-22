@@ -5,23 +5,34 @@ Use [`p2p.Listen`](../pkg/p2p/listener.go) to handle incoming messages and
 Both can run in the same program. The API is experimental. Use a trusted
 network because the connection has no encryption or authentication.
 
+## Run and change a reply
+
+From the repository root, run the [loopback example](../examples/peer-echo/main.go).
+It starts a listener on a free port, sends `hello`, prints the reply and exits.
+No running daemon, HTTP service or storage directory is required.
+
+```sh
+go run ./examples/peer-echo
+```
+
+In `examples/peer-echo/main.go`, change the return statement in `echo` to
+the following. Run the command again and check that it prints `echo: hello`.
+
+```go
+return append([]byte("echo: "), msg...), nil
+```
+
+Run `go doc ./pkg/p2p` for the package overview and `go doc ./pkg/p2p.Handler`
+for the callback contract.
+
 ## Run a two-way echo
 
-From the repository root, run the [Go example](../pkg/p2p/example_test.go).
-It starts two peers on loopback, sends a message in each direction and
-checks both replies. It needs no daemon, HTTP server or data directory.
+The [two-peer example](../pkg/p2p/example_test.go) starts two listeners
+and checks the reply in each direction. The Go test runner reports a pass
+when both replies match the expected output.
 
 ```sh
 go test -v -count=1 -run '^ExampleListen$' ./pkg/p2p
-```
-
-The handler controls the payload. For example, to prefix each reply,
-change the echo handler in the example and update its expected output.
-
-```go
-echo := func(_ context.Context, msg []byte) ([]byte, error) {
-    return append([]byte("echo: "), msg...), nil
-}
 ```
 
 For separate programs, call `p2p.Listen("127.0.0.1:0", echo)` in each
