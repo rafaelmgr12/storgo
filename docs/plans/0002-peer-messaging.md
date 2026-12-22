@@ -196,7 +196,8 @@ sleep-based ordering. Retain the legacy command build.
 
 Run from the integrated checkout in one shell. Set `base` to `c077259`
 to repeat the [transfer and rollback matrix](../../cmd/storgod/compatibility_test.go)
-and mixed-version hello checks against step 5.
+and mixed-version hello checks against step 5. The archived trees have no
+Git metadata, so disable VCS stamping when building inside them.
 
 ```sh
 set -e
@@ -204,7 +205,7 @@ work=$(mktemp -d)
 base=57aa29a
 mkdir "$work/base"
 git archive "$base" | tar -x -C "$work/base"
-(cd "$work/base" && go build -o "$work/baseline" ./cmd/storgod)
+(cd "$work/base" && go build -buildvcs=false -o "$work/baseline" ./cmd/storgod)
 make check
 go build -o "$work/candidate" ./cmd/storgod
 STORGO_BASELINE_BIN="$work/baseline" STORGO_CANDIDATE_BIN="$work/candidate" \
@@ -219,7 +220,7 @@ against its local `internal/node` and starts the opposite daemon.
 cp cmd/storgod/peerid_compatibility_test.go "$work/base/cmd/storgod/"
 STORGO_PEER_BIN="$work/baseline" go test -race ./cmd/storgod \
   -run '^TestPeerIDCompatibility$' -count=1 -v
-(cd "$work/base" && STORGO_PEER_BIN="$work/candidate" go test -race \
+(cd "$work/base" && STORGO_PEER_BIN="$work/candidate" go test -buildvcs=false -race \
   ./cmd/storgod -run '^TestPeerIDCompatibility$' -count=1 -v)
 ```
 
@@ -232,7 +233,7 @@ go env GOOS GOARCH
 for rev in 02e034f c077259 HEAD; do
   mkdir "$work/$rev"
   git archive "$rev" | tar -x -C "$work/$rev"
-  (cd "$work/$rev" && go test ./internal/node -run '^$' \
+  (cd "$work/$rev" && go test -buildvcs=false ./internal/node -run '^$' \
     -bench '^BenchmarkPeerID$' -benchmem -benchtime=1s -count=5 -cpu=2) \
     > "$work/$rev.txt"
 done
