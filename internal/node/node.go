@@ -11,12 +11,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rafaelmgr12/storgo/internal/peerconn"
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
 
 var _ transferStore = (*store.ObjectStore)(nil)
 
-const operationTimeout = 30 * time.Second
+const inboundTimeout = 30 * time.Second
 
 // Node provides explicit-peer object replication over TCP. Node IDs are not
 // authenticated; use only on a trusted network. Automatic discovery and repair
@@ -106,7 +107,7 @@ func (n *Node) accept() {
 		go func() {
 			defer n.wg.Done()
 			defer func() { n.mu.Lock(); delete(n.connections, c); n.mu.Unlock(); c.Close(); <-n.slots }()
-			_ = c.SetDeadline(time.Now().Add(operationTimeout))
+			_ = c.SetDeadline(time.Now().Add(inboundTimeout))
 			n.transfers().serve(c)
 		}()
 	}
@@ -133,26 +134,10 @@ func (n *Node) Close() error {
 func (n *Node) Put(r io.Reader) (string, error)      { return n.store.Put(r) }
 func (n *Node) Get(id string) (io.ReadCloser, error) { return n.store.Get(id) }
 
-func dial(ctx context.Context, addr string) (net.Conn, error) {
-	c, err := (&net.Dialer{Timeout: operationTimeout}).DialContext(ctx, "tcp", addr)
-	if err != nil {
-		return nil, err
-	}
-	deadline := time.Now().Add(operationTimeout)
-	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-		deadline = d
-	}
-	if err := c.SetDeadline(deadline); err != nil {
-		c.Close()
-		return nil, err
-	}
-	return c, nil
-}
-
 // transfers binds the current identity and store without keeping a second
 // copy of the node configuration or giving the protocol access to Node.
 func (n *Node) transfers() transfer {
-	return transfer{nodeID: n.ID, store: n.store, dial: dial}
+	return transfer{nodeID: n.ID, store: n.store, dial: peerconn.DialTCP}
 }
 
 // PeerID contacts an explicitly configured peer. It does not authenticate it.

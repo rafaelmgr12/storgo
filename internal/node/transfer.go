@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"sync"
+
+	"github.com/rafaelmgr12/storgo/internal/peerconn"
 )
 
 // transferStore owns integrity and publication. The peer protocol owns framing,
@@ -18,14 +18,11 @@ type transferStore interface {
 
 const maxObjectSize int64 = 64 << 20
 
-type dialPeer func(context.Context, string) (net.Conn, error)
-
-// transfer handles a single peer operation. It borrows inbound connections
-// and owns the connections it dials.
+// transfer handles one peer operation using a borrowed stream.
 type transfer struct {
 	nodeID string
 	store  transferStore
-	dial   dialPeer
+	dial   peerconn.DialFunc
 }
 
 func (t transfer) serve(c io.ReadWriter) {
@@ -45,37 +42,23 @@ func (t transfer) serve(c io.ReadWriter) {
 	}
 }
 
-func (t transfer) connect(ctx context.Context, addr string) (net.Conn, func(), error) {
-	c, err := t.dial(ctx, addr)
-	if err != nil {
-		return nil, nil, err
-	}
-	// Cancellation can race with the caller's deferred release.
-	closeConn := sync.OnceFunc(func() { _ = c.Close() })
-	stop := context.AfterFunc(ctx, closeConn)
-	return c, func() {
-		stop()
-		closeConn()
-	}, nil
-}
-
 func (t transfer) peerID(ctx context.Context, addr string) (string, error) {
-	c, release, err := t.connect(ctx, addr)
-	if err != nil {
-		return "", err
-	}
-	defer release()
-	if err := writeMessage(c, message{Type: "hello", NodeID: t.nodeID}); err != nil {
-		return "", err
-	}
-	m, err := readMessage(c)
-	if err != nil {
-		return "", err
-	}
-	if m.Type != "ok" || m.NodeID == "" {
-		return "", errors.New("invalid hello response")
-	}
-	return m.NodeID, nil
+	var id string
+	err := peerconn.Exchange(ctx, addr, t.dial, func(c io.ReadWriter) error {
+		if err := writeMessage(c, message{Type: "hello", NodeID: t.nodeID}); err != nil {
+			return err
+		}
+		m, err := readMessage(c)
+		if err != nil {
+			return err
+		}
+		if m.Type != "ok" || m.NodeID == "" {
+			return errors.New("invalid hello response")
+		}
+		id = m.NodeID
+		return nil
+	})
+	return id, err
 }
 
 func validTransferSize(size int64) bool {
@@ -115,25 +98,22 @@ func (t transfer) replicate(ctx context.Context, addr, id string) error {
 		return err
 	}
 	defer r.Close()
-	c, release, err := t.connect(ctx, addr)
-	if err != nil {
-		return err
-	}
-	defer release()
-	if err := writeMessage(c, message{Type: "put", NodeID: t.nodeID, ID: id, Size: size}); err != nil {
-		return err
-	}
-	if _, err := io.CopyN(c, r, size); err != nil {
-		return err
-	}
-	m, err := readMessage(c)
-	if err != nil {
-		return err
-	}
-	if m.Type != "ok" || m.ID != id {
-		return fmt.Errorf("replication rejected: %s", m.Error)
-	}
-	return nil
+	return peerconn.Transfer(ctx, addr, t.dial, func(c io.ReadWriter) error {
+		if err := writeMessage(c, message{Type: "put", NodeID: t.nodeID, ID: id, Size: size}); err != nil {
+			return err
+		}
+		if _, err := io.CopyN(c, r, size); err != nil {
+			return err
+		}
+		m, err := readMessage(c)
+		if err != nil {
+			return err
+		}
+		if m.Type != "ok" || m.ID != id {
+			return fmt.Errorf("replication rejected: %s", m.Error)
+		}
+		return nil
+	})
 }
 
 func (t transfer) receiveObject(r io.Reader, m message) error {
@@ -153,20 +133,17 @@ func (t transfer) respondToPut(c io.ReadWriter, m message) {
 }
 
 func (t transfer) fetch(ctx context.Context, addr, id string) error {
-	c, release, err := t.connect(ctx, addr)
-	if err != nil {
-		return err
-	}
-	defer release()
-	if err := writeMessage(c, message{Type: "get", NodeID: t.nodeID, ID: id}); err != nil {
-		return err
-	}
-	m, err := readMessage(c)
-	if err != nil {
-		return err
-	}
-	if m.Type != "object" || m.ID != id {
-		return fmt.Errorf("fetch rejected: %s", m.Error)
-	}
-	return t.receiveObject(c, m)
+	return peerconn.Transfer(ctx, addr, t.dial, func(c io.ReadWriter) error {
+		if err := writeMessage(c, message{Type: "get", NodeID: t.nodeID, ID: id}); err != nil {
+			return err
+		}
+		m, err := readMessage(c)
+		if err != nil {
+			return err
+		}
+		if m.Type != "object" || m.ID != id {
+			return fmt.Errorf("fetch rejected: %s", m.Error)
+		}
+		return t.receiveObject(c, m)
+	})
 }
