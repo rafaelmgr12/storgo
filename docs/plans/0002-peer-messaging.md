@@ -9,6 +9,26 @@
 code. Start from [`57aa29a`](https://github.com/rafaelmgr12/storgo/tree/57aa29a933322264a1ee4b93704b5c23fe4536a9).
 The public API remains experimental until the final review.
 
+## Step 1 results
+
+[F1](../../pkg/p2p/frame_test.go) and [H1](../../internal/node/hello_test.go)
+passed on unchanged production code from `57aa29a`. The next change is
+outbound TCP ownership. The public API and its usability review are pending.
+
+On 2026-12-22, five one-second runs of `BenchmarkPeerID` on Linux amd64
+(Go 1.26.12, AMD EPYC 9V74, `-cpu=2`) measured one fresh loopback connection
+per call. Both nodes ran in the benchmark process. The timed section
+includes dialing, the JSON exchange and ID comparison. It excludes node
+setup. Allocations include both sides of the exchange.
+
+| Measure | Five samples in run order | Median |
+| --- | --- | --- |
+| ns/op | 103636, 109339, 106104, 120262, 112062 | 109339 |
+| B/op | 3362, 3359, 3359, 3359, 3359 | 3359 |
+| allocs/op | 62, 62, 62, 62, 62 | 62 |
+
+Use these as a local reference. Rerun both revisions together for B1.
+
 ## Delivery order
 
 Each row is a separate review unit. Build on the preceding row. Keep the
