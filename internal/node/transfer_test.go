@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 )
 
 type transferStub struct {
@@ -47,7 +48,8 @@ func (c *scriptedConn) Write(p []byte) (int, error) {
 	}
 	return c.sent.Write(p)
 }
-func (c *scriptedConn) Close() error { c.closed = true; return nil }
+func (c *scriptedConn) SetDeadline(time.Time) error { return nil }
+func (c *scriptedConn) Close() error                { c.closed = true; return nil }
 
 func readerStore(t *testing.T, size int64) transferStub {
 	t.Helper()

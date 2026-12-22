@@ -48,8 +48,8 @@ func TestCancelReplicationWhileWaitingForAck(t *testing.T) {
 	cancel()
 	select {
 	case err := <-done:
-		if err == nil {
-			t.Fatal("cancelled push succeeded")
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected canceled push, got %v", err)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("waiting for acknowledgement after cancellation")

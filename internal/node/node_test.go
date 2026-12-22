@@ -168,8 +168,8 @@ func TestCancellationInterruptsPeerRead(t *testing.T) {
 	cancel()
 	select {
 	case err := <-result:
-		if err == nil {
-			t.Error("expected cancellation error")
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("expected cancellation error, got %v", err)
 		}
 	case <-time.After(2 * time.Second):
 		t.Error("operation did not stop")
