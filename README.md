@@ -27,5 +27,6 @@ In another terminal, run `make ready` and `make put FILE=README.md`.
 Try the experimental [Go peer messaging library](docs/peer-messaging.md)
 with `go run ./examples/peer-echo`. It prints `hello` and exits.
 
-[Documentation](docs/README.md) · [Roadmap](docs/ROADMAP.md) ·
+[Documentation](docs/README.md) · [Product vision](docs/product/vision.md) ·
+[Roadmap](docs/ROADMAP.md) ·
 [Contributing](docs/CONTRIBUTING.md) · [MIT license](LICENSE)

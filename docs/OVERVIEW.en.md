@@ -1278,7 +1278,7 @@ milestones. These do not necessarily correspond to published releases.
 | v0.4 | Reliability and Observability | Implemented |
 | RFC 0002 | Reusable Peer Messaging | Selected for a prototype |
 | v0.5 | Automatic Replication | Proposed |
-| v0.6 | Discovery and Scaling | Proposed |
+| v0.6 | One-way Folder Sync | Proposed |
 
 ### 18.1. v0.1 — Local Storage
 
@@ -1319,47 +1319,28 @@ The proposed public API is not yet available. See
 
 ### 18.6. v0.5 — Automatic Replication
 
-The proposal would move from explicit replication to automatic replica
-management. The diagram shows a possible future workflow, not components
-available in v0.4.
+The proposed first step keeps one local copy and queues delivery to one
+configured peer. Pending work survives restarts. The sender limits concurrent
+transfers and waits longer between retries after temporary failures.
 
 ```mermaid
 flowchart TD
-    Upload[Upload] --> Storage[Local Storage]
-    Storage --> Scheduler[Replication Scheduler]
-    Scheduler --> B[Node B]
-    Scheduler --> C[Node C]
-    Scheduler --> D[Node D]
-    B --> Monitor[Replica Monitoring]
-    C --> Monitor
-    D --> Monitor
-    Monitor --> Check{Replica target reached?}
-    Check -->|No| Repair[Background Repair]
-    Repair --> Scheduler
-    Check -->|Yes| Healthy[Healthy]
+    Upload[Local object] --> Queue[Persist pending delivery]
+    Queue --> Send[Send to configured peer]
+    Send --> Check{Matching receipt?}
+    Check -->|Yes| Done[Object confirmed]
+    Check -->|Temporary failure| Retry[Wait before retry]
+    Retry --> Send
+    Check -->|Wrong destination| Blocked[Report blocked delivery]
 ```
 
-Proposed features:
+### 18.7. v0.6 — One-way Folder Sync
 
-- Define the desired replica count and how the local copy counts toward it.
-- Persist the replica and peer configuration.
-- Schedule replication after upload.
-- Restore missing copies in the background.
-- Limit concurrency and use progressively longer delays between retries.
-- Resume replication when a peer comes back online.
-
-### 18.7. v0.6 — Discovery and Scaling
-
-Options under consideration:
-
-- Automatic peer discovery.
-- Strategies for placing and distributing objects across nodes.
-- Splitting objects into chunks.
-- Partial retrieval and parallel downloads.
-- Evaluating distributed hash tables (DHTs).
-
-Adoption depends on technical evaluation and measurements that demonstrate
-a need for these features.
+Tie each object to a relative path and source revision. Confirm the file
+only after it appears in the destination folder. Preserve conflicting
+edits and keep deletions local. See the [product vision](product/vision.md)
+and [roadmap](ROADMAP.md#proposed-next-milestones) for later milestones
+and the deferred discovery and scaling work.
 
 ## 19. Current limitations
 
