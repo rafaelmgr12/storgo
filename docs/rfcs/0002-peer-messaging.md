@@ -2,11 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Draft for discussion. The proposed API is unavailable today. |
+| Status | Selected for a prototype. The proposed API is unavailable today. |
+| Delivery | [Tech Spec 0002](../tech-specs/0002-peer-messaging.md) |
 | Date | 2026-12-21 |
 | Baseline | [`4b41ced`](https://github.com/rafaelmgr12/storgo/tree/4b41ced1e583862b930fc86642766193c1f2e491) · [Reproducible investigation](0002-p2p-evidence.md) |
 | First consumer | Storgo's existing TCP peer protocol |
-| Decision requested | Prioritize a small Go messaging library before adding automatic replication to the server. |
+| Decision | Prioritize a small Go messaging library before adding automatic replication to the server. |
 
 ## What should be easy?
 
