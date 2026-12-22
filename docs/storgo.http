@@ -1,0 +1,90 @@
+@nodeA = http://127.0.0.1:8080
+@nodeB = http://127.0.0.1:8081
+@peerB = node-b:7000
+
+### 1. Start with make up. Send requests in order. Health A: 200
+GET {{nodeA}}/health
+
+### 2. Ready A: 200
+GET {{nodeA}}/ready
+
+### 3. Health B: 200. Keep the node_id for step 11.
+GET {{nodeB}}/health
+
+### 4. Ready B: 200
+GET {{nodeB}}/ready
+
+### 5. Upload a unique object to A: 201
+# @name uploadA
+POST {{nodeA}}/objects
+Content-Type: application/octet-stream
+
+storgo-push-{{$guid}}
+
+### 6. Read the original on A: 200
+GET {{nodeA}}/objects/{{uploadA.response.body.$.id}}
+
+### 7. B has no copy yet: 404
+GET {{nodeB}}/objects/{{uploadA.response.body.$.id}}
+
+### 8. Tell A to push to B over the Compose network: 200
+POST {{nodeA}}/replicate/{{uploadA.response.body.$.id}}?peer={{peerB}}
+
+### 9. Read the replica on B: 200, same bytes as step 6
+GET {{nodeB}}/objects/{{uploadA.response.body.$.id}}
+
+### 10. Run docker compose restart node-b in a terminal, then check readiness: 200
+GET {{nodeB}}/ready
+
+### 11. Check that B kept its node_id from step 3: 200
+GET {{nodeB}}/health
+
+### 12. Check that B kept the replica: 200
+GET {{nodeB}}/objects/{{uploadA.response.body.$.id}}
+
+### 13. Upload a different object to B: 201
+# @name uploadB
+POST {{nodeB}}/objects
+Content-Type: application/octet-stream
+
+storgo-fetch-{{$guid}}
+
+### 14. A has no copy yet: 404
+GET {{nodeA}}/objects/{{uploadB.response.body.$.id}}
+
+### 15. Tell A to fetch from B: 200
+POST {{nodeA}}/fetch/{{uploadB.response.body.$.id}}?peer={{peerB}}
+
+### 16. Read the fetched bytes on A: 200
+GET {{nodeA}}/objects/{{uploadB.response.body.$.id}}
+
+### 17. Upload a third object to A for reconciliation: 201
+# @name uploadReconcile
+POST {{nodeA}}/objects
+Content-Type: application/octet-stream
+
+storgo-reconcile-{{$guid}}
+
+### 18. B has no copy yet: 404
+GET {{nodeB}}/objects/{{uploadReconcile.response.body.$.id}}
+
+### 19. Try a closed port on A first, then B: 502 expected
+POST {{nodeA}}/reconcile/{{uploadReconcile.response.body.$.id}}
+Content-Type: application/json
+
+{"peers":["127.0.0.1:1","{{peerB}}"]}
+
+### 20. Despite the 502, B received the object: 200
+GET {{nodeB}}/objects/{{uploadReconcile.response.body.$.id}}
+
+### 21. Retry with only the healthy peer: 200
+POST {{nodeA}}/reconcile/{{uploadReconcile.response.body.$.id}}
+Content-Type: application/json
+
+{"peers":["{{peerB}}"]}
+
+### 22. Inspect HTTP and outbound replication counters on A: 200
+GET {{nodeA}}/metrics
+
+### 23. Compare with the counters on B: 200
+GET {{nodeB}}/metrics
