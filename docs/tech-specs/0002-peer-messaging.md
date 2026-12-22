@@ -91,6 +91,11 @@ A listener owns only inbound work. Outbound concurrency belongs to the caller.
 
 ### Inbound calls and shutdown
 
+The [internal listener](../../internal/peerconn/listener.go) implements
+these rules. It counts active workers under a mutex and tracks cancellation
+through a child context for each admitted connection. The [node](../../internal/node/node.go)
+uses the same listener for hello, push and fetch.
+
 1. Reserve one of 32 slots **before** launching a worker or reading a header.
    If full, close the new connection immediately. No handler or waiting queue
    is created. The sender may observe EOF or a connection error.

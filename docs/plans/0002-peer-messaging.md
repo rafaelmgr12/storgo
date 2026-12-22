@@ -35,7 +35,6 @@ deadlines, cancellation and cleanup. The node supplies a synchronous
 protocol callback. [C1 and C2](../../internal/peerconn/outbound_test.go)
 passed 100 runs under the race detector. The node tests also passed with
 verified readers, cancellation during acknowledgement and a lost reply.
-The next step is inbound TCP ownership. The public messaging API is pending.
 
 Against the phase 1 baseline (`02e034f`), both directions of `PeerID`
 returned the listening node's ID. All eight binary compatibility and
@@ -48,6 +47,37 @@ benchmark settings gave the following results on Linux amd64.
 | After extraction | 103695 (100155–107696) | 3336 (3335–3337) | 61 |
 
 The timing ranges overlap. Repeat B1 after the public API integration.
+
+## Step 3 results
+
+The [listener](../../internal/peerconn/listener.go) now owns inbound TCP.
+The [admission](../../internal/peerconn/admission_test.go) and
+[shutdown](../../internal/peerconn/shutdown_test.go) tests passed 100 runs
+under the race detector. L1 and L2 also cover a failed deadline setup and
+an accepted connection returned after shutdown. In a separate loopback
+check against `storgod`, the 33rd connection received EOF. A hello succeeded
+after one slot was released. Shutdown closed all 31 remaining sockets.
+
+The [node tests](../../internal/node/lifecycle_test.go) verify that a
+malformed frame leaves the listener usable, a missing directory fails
+readiness and an interrupted push leaves no staged object. Against the
+step 2 baseline (`88ba472`), both directions of `PeerID` returned the
+expected ID and all eight transfer and rollback cases passed.
+
+Five runs per revision with the step 1 settings on Linux amd64 gave these
+loopback results.
+
+| Revision | Median ns/op (range) | Median B/op (range) | allocs/op |
+| --- | --- | --- | --- |
+| Before inbound extraction | 100112 (93877–101022) | 3335 (3335–3338) | 61 |
+| After inbound extraction | 98753 (93028–106121) | 4223 (4223–4224) | 73 |
+
+Timing ranges overlap. Each exchange allocated 888 more bytes at the
+median. Comparing allocation profiles over 5,000 calls per revision traced
+the increase to per-connection deadlines, cancellation callbacks and
+single-close protection. Keep these guarantees and recheck the cost in B1.
+
+Step 4 adds the public `p2p.Call` API. Public `p2p.Listen` follows in step 5.
 
 ## Delivery order
 
