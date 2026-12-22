@@ -42,25 +42,6 @@ func (t transfer) serve(c io.ReadWriter) {
 	}
 }
 
-func (t transfer) peerID(ctx context.Context, addr string) (string, error) {
-	var id string
-	err := peerconn.Exchange(ctx, addr, t.dial, func(c io.ReadWriter) error {
-		if err := writeMessage(c, message{Type: "hello", NodeID: t.nodeID}); err != nil {
-			return err
-		}
-		m, err := readMessage(c)
-		if err != nil {
-			return err
-		}
-		if m.Type != "ok" || m.NodeID == "" {
-			return errors.New("invalid hello response")
-		}
-		id = m.NodeID
-		return nil
-	})
-	return id, err
-}
-
 func validTransferSize(size int64) bool {
 	return size >= 0 && size <= maxObjectSize
 }
