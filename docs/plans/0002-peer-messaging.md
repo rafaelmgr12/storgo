@@ -124,8 +124,36 @@ cp pkg/p2p/example_test.go "$work/"
 )
 ```
 
-Step 6 migrates `Node.PeerID` to `p2p.Call` while preserving the Storgo
-dispatcher and streaming object transfers.
+## Step 6 results
+
+[Node.PeerID](../../internal/node/protocol.go) sends the JSON hello through
+`p2p.Call` and validates the reply with the same JSON decoder used for
+streaming operations. The existing node port still handles inbound hello,
+push and fetch. The [v1 tests](../../internal/node/hello_test.go) and
+[public listener checks](../../internal/node/hello_integration_test.go)
+passed 100 runs under the race detector before and after migration.
+They cover sender IDs, invalid replies, lost replies and replication counts.
+
+- **H2** passed against both the original baseline (`57aa29a`) and step 5
+  (`c077259`). In each direction the caller returned the listening daemon's
+  ID, checked against its persisted identity.
+- **R1** passed all eight transfer and rollback cases against each revision.
+  The 64 MiB push and fetch, recovery after SIGKILL and partial replication
+  counters also passed under the race detector.
+
+Five one-second runs per revision on the same Linux amd64 host used the
+unchanged step 1 benchmark (Go 1.26.12, AMD EPYC 9V74, `-cpu=2`).
+
+| Revision | Median ns/op (range) | Median B/op (range) | allocs/op |
+| --- | --- | --- | --- |
+| Step 1 (`02e034f`) | 204520 (161180–217804) | 3359 (3359–3364) | 62 |
+| Step 5 (`c077259`) | 197196 (135651–205306) | 4223 (4223–4225) | 73 |
+| Step 6 | 198734 (173090–223101) | 4223 (4223–4227) | 73 |
+
+Timing ranges overlap. Switching the caller to `p2p.Call` left median
+bytes and allocations unchanged from step 5. The increase over step 1
+was already present after [inbound extraction](#step-3-results).
+The independent developer exercise and adoption decision remain for step 7.
 
 ## Delivery order
 
@@ -166,34 +194,48 @@ sleep-based ordering. Retain the legacy command build.
 
 ## Reproduction
 
-Run from a clean checkout containing the step 1 tests. Keep the same
-benchmark fixture on both revisions. Use one work directory across the
-following commands.
+Run from the integrated checkout in one shell. Set `base` to `c077259`
+to repeat the [transfer and rollback matrix](../../cmd/storgod/compatibility_test.go)
+and mixed-version hello checks against step 5.
 
 ```sh
+set -e
 work=$(mktemp -d)
+base=57aa29a
 mkdir "$work/base"
-git archive 57aa29a | tar -x -C "$work/base"
+git archive "$base" | tar -x -C "$work/base"
 (cd "$work/base" && go build -o "$work/baseline" ./cmd/storgod)
-go version
-go env GOOS GOARCH
-go test -count=1 -race ./pkg/p2p ./internal/node
-go test ./internal/node -run '^$' -bench '^BenchmarkPeerID$' -benchmem \
-  -benchtime=1s -count=5 -cpu=2 > "$work/before.txt"
-```
-
-On each integration branch, rebuild the candidate and enable the
-[opt-in compatibility matrix](../../cmd/storgod/compatibility_test.go).
-The matrix covers push, fetch and rollback. H2 requires a separate hello
-check because the daemon CLI has no `PeerID` command.
-
-```sh
 make check
 go build -o "$work/candidate" ./cmd/storgod
 STORGO_BASELINE_BIN="$work/baseline" STORGO_CANDIDATE_BIN="$work/candidate" \
   go test ./cmd/storgod -run '^TestBinaryCompatibility$' -count=1 -v
-go test ./internal/node -run '^$' -bench '^BenchmarkPeerID$' -benchmem \
-  -benchtime=1s -count=5 -cpu=2 > "$work/after.txt"
+```
+
+For [H2](../../cmd/storgod/peerid_compatibility_test.go), copy only the
+test into the temporary baseline tree. Each test compiles the caller
+against its local `internal/node` and starts the opposite daemon.
+
+```sh
+cp cmd/storgod/peerid_compatibility_test.go "$work/base/cmd/storgod/"
+STORGO_PEER_BIN="$work/baseline" go test -race ./cmd/storgod \
+  -run '^TestPeerIDCompatibility$' -count=1 -v
+(cd "$work/base" && STORGO_PEER_BIN="$work/candidate" go test -race \
+  ./cmd/storgod -run '^TestPeerIDCompatibility$' -count=1 -v)
+```
+
+For B1, use step 1 for the earliest measurement because the original
+baseline predates `BenchmarkPeerID`. Run all three on the same host.
+
+```sh
+go version
+go env GOOS GOARCH
+for rev in 02e034f c077259 HEAD; do
+  mkdir "$work/$rev"
+  git archive "$rev" | tar -x -C "$work/$rev"
+  (cd "$work/$rev" && go test ./internal/node -run '^$' \
+    -bench '^BenchmarkPeerID$' -benchmem -benchtime=1s -count=5 -cpu=2) \
+    > "$work/$rev.txt"
+done
 ```
 
 ## Rollback and decision
