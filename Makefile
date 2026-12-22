@@ -9,10 +9,10 @@ export API DATA HTTP P2P FILE ID PEER BODY
 
 .PHONY: help deps build daemon run serve put get replicate fetch reconcile health ready metrics
 .PHONY: fmt vet test race check coverage bench bench-store bench-node clean
-.PHONY: docker-build up down logs ps
+.PHONY: docker-build docker-e2e up down logs ps
 
 help: ## List commands
-	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' Makefile
+	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' Makefile
 
 deps: ## Download Go modules
 	go mod download
@@ -77,6 +77,10 @@ bench-node: ## Benchmark replica reconciliation
 
 docker-build: ## Build the storgo:local image
 	docker build -t storgo:local .
+
+docker-e2e: ## Test the two-node flow in an isolated Compose project
+	@bash scripts/docker-e2e.sh
+	@echo "Docker E2E passed"
 
 up: ## Build and start both Compose nodes in the background
 	docker compose up --build -d

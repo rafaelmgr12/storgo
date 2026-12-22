@@ -1,7 +1,9 @@
 # Storgo documentation
 
-Start with the [two-node walkthrough](commands.md) to upload a file, copy it
-between nodes and verify the result. Run `make help` for the command list.
+Start with the [Docker Compose walkthrough](docker.md) to test two nodes
+with VS Code REST Client, curl or `make docker-e2e`. To run the nodes
+directly with Go, see [development commands](commands.md). Run `make help`
+for the command list.
 
 | Guide | What it covers |
 | --- | --- |

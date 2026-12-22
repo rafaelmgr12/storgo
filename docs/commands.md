@@ -1,6 +1,9 @@
 # Development commands
 
-Run commands from the repository root with GNU Make and Go (CI uses Go 1.26).
+For a two-node test without a local Go installation, use
+[`make docker-e2e` or the manual Docker walkthrough](docker.md).
+
+Run local commands from the repository root with GNU Make and Go (CI uses Go 1.26).
 Install curl for health checks, metrics and reconciliation. Docker with Compose
 is optional. Run `make help` to see all targets.
 
