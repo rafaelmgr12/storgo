@@ -1,22 +1,21 @@
 package p2p
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/stretchr/testify/assert"
-)
-
-func TestTCPTranport(t *testing.T) {
+func TestTCPTransportListen(t *testing.T) {
 	opts := TCPTransportOpts{
-		ListenAddr:    ":3000",
+		ListenAddr:    "127.0.0.1:0",
 		HandshakeFunc: NOPHandshakeFunc,
 		Decoder:       DefaultDecoder{},
 	}
-
 	tr := NewTCPTransport(opts)
-
-	assert.Equal(t, tr.ListenAddr, ":3000")
-
-	assert.Nil(t, tr.ListenAndAccept())
-
+	if tr.ListenAddr != opts.ListenAddr {
+		t.Fatalf("configured address = %q, want %q", tr.ListenAddr, opts.ListenAddr)
+	}
+	if err := tr.ListenAndAccept(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.Close(); err != nil {
+		t.Fatal(err)
+	}
 }

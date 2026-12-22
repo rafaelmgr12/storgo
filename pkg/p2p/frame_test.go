@@ -40,7 +40,7 @@ func TestFramesHandleFragmentedAndAdjacentMessages(t *testing.T) {
 func TestFrameRejectsInvalidAndTruncatedInput(t *testing.T) {
 	oversized := make([]byte, frameHeaderSize)
 	oversized[0] = FrameVersion
-	binary.BigEndian.PutUint32(oversized[1:], MaxFrameSize+1)
+	binary.BigEndian.PutUint32(oversized[1:], (1<<20)+1)
 	tests := []struct {
 		name  string
 		input []byte
@@ -59,10 +59,37 @@ func TestFrameRejectsInvalidAndTruncatedInput(t *testing.T) {
 		})
 	}
 	var out bytes.Buffer
-	if err := WriteFrame(&out, make([]byte, MaxFrameSize+1)); !errors.Is(err, ErrFrameTooLarge) {
+	if err := WriteFrame(&out, make([]byte, (1<<20)+1)); !errors.Is(err, ErrFrameTooLarge) {
 		t.Fatal(err)
 	}
 	if out.Len() != 0 {
 		t.Fatal("oversized message wrote bytes")
+	}
+}
+
+func TestV1FrameBoundaries(t *testing.T) {
+	// Literal wire values catch a coordinated change to both reader and writer.
+	for _, tc := range []struct {
+		name   string
+		size   int
+		header []byte
+	}{
+		{"empty", 0, []byte{1, 0, 0, 0, 0}},
+		{"one MiB", 1 << 20, []byte{1, 0, 16, 0, 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := bytes.Repeat([]byte{0xa5}, tc.size)
+			var wire bytes.Buffer
+			if err := WriteFrame(&wire, body); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.HasPrefix(wire.Bytes(), tc.header) || wire.Len() != len(tc.header)+tc.size {
+				t.Fatalf("invalid v1 frame for %d bytes", tc.size)
+			}
+			got, err := ReadFrame(&wire)
+			if err != nil || !bytes.Equal(got, body) || wire.Len() != 0 {
+				t.Fatalf("got %d bytes, %d remaining, err %v", len(got), wire.Len(), err)
+			}
+		})
 	}
 }
