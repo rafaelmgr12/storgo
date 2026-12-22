@@ -74,15 +74,10 @@ func (n *Node) Close() error { return n.listener.Close() }
 func (n *Node) Put(r io.Reader) (string, error)      { return n.store.Put(r) }
 func (n *Node) Get(id string) (io.ReadCloser, error) { return n.store.Get(id) }
 
-// transfers binds the current identity and store without keeping a second
-// copy of the node configuration or giving the protocol access to Node.
+// transfers binds the current identity and store for inbound dispatch
+// and outbound object transfers.
 func (n *Node) transfers() transfer {
 	return transfer{nodeID: n.ID, store: n.store, dial: peerconn.DialTCP}
-}
-
-// PeerID contacts an explicitly configured peer. It does not authenticate it.
-func (n *Node) PeerID(ctx context.Context, addr string) (string, error) {
-	return n.transfers().peerID(ctx, addr)
 }
 
 // ReplicationStats counts completed outbound pushes over a node's lifetime.

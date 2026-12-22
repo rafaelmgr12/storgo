@@ -1,6 +1,7 @@
 package node
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,10 @@ func readMessage(r io.Reader) (message, error) {
 	if err != nil {
 		return message{}, err
 	}
+	return decodeMessage(b)
+}
+
+func decodeMessage(b []byte) (message, error) {
 	var m message
 	if err := json.Unmarshal(b, &m); err != nil {
 		return message{}, fmt.Errorf("decode message: %w", err)
@@ -40,4 +45,25 @@ func readMessage(r io.Reader) (message, error) {
 		return message{}, errors.New("missing message type")
 	}
 	return m, nil
+}
+
+// PeerID requests the ID claimed by an explicitly configured peer.
+// A successful hello does not authenticate the peer.
+func (n *Node) PeerID(ctx context.Context, addr string) (string, error) {
+	req, err := json.Marshal(message{Type: "hello", NodeID: n.ID})
+	if err != nil {
+		return "", err
+	}
+	reply, err := p2p.Call(ctx, addr, req)
+	if err != nil {
+		return "", err
+	}
+	m, err := decodeMessage(reply)
+	if err != nil {
+		return "", err
+	}
+	if m.Type != "ok" || m.NodeID == "" {
+		return "", errors.New("invalid hello response")
+	}
+	return m.NodeID, nil
 }
