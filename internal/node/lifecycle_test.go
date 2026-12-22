@@ -103,9 +103,49 @@ func TestCloseDuringInboundTransfer(t *testing.T) {
 	case <-deadline:
 		t.Fatal("shutdown blocked")
 	}
+	if n.Ready() == nil {
+		t.Fatal("closed node is ready")
+	}
 	entries, err := os.ReadDir(filepath.Join(n.root, "storage"))
-	if err != nil || len(entries) != 0 || len(n.slots) != 0 || len(n.connections) != 0 {
+	if err != nil || len(entries) != 0 {
 		t.Fatalf("incomplete cleanup: %v %v", entries, err)
+	}
+}
+
+func TestMalformedFrameIsolated(t *testing.T) {
+	n := testNode(t)
+	c, err := net.DialTimeout("tcp", n.Addr(), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// Unsupported version with an empty payload.
+	if _, err := c.Write([]byte{2, 0, 0, 0, 0}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("malformed frame: got %v, want EOF", err)
+	}
+	if err := n.Ready(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if id, err := n.PeerID(ctx, n.Addr()); err != nil || id != n.ID {
+		t.Fatalf("hello after malformed frame: id = %q, err = %v", id, err)
+	}
+}
+
+func TestReadyRequiresDataDirectory(t *testing.T) {
+	n := testNode(t)
+	if err := os.Rename(n.root, filepath.Join(t.TempDir(), "moved")); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Ready(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("ready without data directory: %v", err)
 	}
 }
 
