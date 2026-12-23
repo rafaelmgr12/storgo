@@ -52,7 +52,7 @@ type expectation struct {
 // Only a matching digest may be published. As with Put, a late sync or
 // cleanup failure may leave a complete object visible.
 func (s *ObjectStore) PutVerified(id string, size int64, src io.Reader) error {
-	if !validObjectID(id) {
+	if !ValidObjectID(id) {
 		return fmt.Errorf("%w: %q", ErrInvalidObjectID, id)
 	}
 	if size < 0 {
@@ -180,7 +180,8 @@ func (s *ObjectStore) Cleanup() error {
 	return result
 }
 
-func validObjectID(id string) bool {
+// ValidObjectID reports whether id is a canonical lowercase SHA-256 digest.
+func ValidObjectID(id string) bool {
 	if len(id) != sha256.Size*2 {
 		return false
 	}
@@ -208,7 +209,7 @@ func (s *ObjectStore) Get(id string) (io.ReadCloser, error) {
 }
 
 func (s *ObjectStore) open(id string) (*os.File, error) {
-	if !validObjectID(id) {
+	if !ValidObjectID(id) {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidObjectID, id)
 	}
 	f, err := os.Open(s.objectPath(id))
