@@ -2,10 +2,11 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed for review |
+| Status | Accepted in [#82](https://github.com/rafaelmgr12/storgo/pull/82). Implementation pending. |
+| Delivery | [Tech Spec 0003](../tech-specs/0003-pull-based-object-replication.md) · [Implementation Plan 0003](../plans/0003-pull-based-object-replication.md) |
 | Milestone | `storgod` v0.5 |
 | Baseline | [`4366552`](https://github.com/rafaelmgr12/storgo/tree/4366552aaa1cc7613d9ac1e93e71cfbdafa9011f) |
-| Decision requested | Adopt destination-initiated reconciliation as the first automatic replication mechanism. |
+| Decision | Adopt destination-initiated reconciliation as the first automatic replication mechanism. |
 
 ## What changes for the user
 
@@ -22,19 +23,19 @@ work until the next connection. This distinction matters to the
 
 ## How this changes the roadmap
 
-The [v0.5 roadmap](../ROADMAP.md#v05--automatic-replication) proposes that
-the source track deliveries per destination, back off between retries and
-report remote confirmation. This RFC proposes the following changes.
+The [original v0.5 proposal](https://github.com/rafaelmgr12/storgo/blob/4366552aaa1cc7613d9ac1e93e71cfbdafa9011f/docs/ROADMAP.md#v05--automatic-replication)
+had the source track deliveries per destination, back off between retries
+and report remote confirmation. The accepted design changes those guarantees.
 
-| Question | Proposed behavior for v0.5 |
+| Question | Accepted behavior for v0.5 |
 | --- | --- |
 | What persists? | A stores the selected object IDs in SQLite. B keeps its source configuration and the objects it receives on disk. |
 | Who retries? | B polls A at startup and waits a fixed interval between subsequent cycles. |
 | How does B find missing objects? | B compares the remote catalog with its local store. There is no persistent queue of object and destination pairs. |
 | What can each node confirm? | B records the outcome of each cycle locally. A receives no receipt confirming remote storage. |
 
-If accepted, this RFC will guide the roadmap update and technical
-specification. Automatic replication is unavailable in v0.4.
+The [current roadmap](../ROADMAP.md#v05--automatic-replication) tracks
+implementation. Automatic replication is unavailable in v0.4.
 
 ## Scope and guarantees
 
@@ -307,7 +308,3 @@ at the source, automatic peer discovery, multiple sources per node, replica
 policies, corruption repair, automatic deletion, folder sync, versioning,
 conflict handling, a graphical interface, intermediary storage and paid
 cloud services.
-
-Approval settles the replication model. The next deliverables are the
-technical specification and implementation plan, covering the SQLite driver,
-configuration, message formats and compatibility tests.
