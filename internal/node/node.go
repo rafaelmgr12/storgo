@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 
+	"github.com/rafaelmgr12/storgo/internal/catalog"
 	"github.com/rafaelmgr12/storgo/internal/peerconn"
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
@@ -19,10 +21,11 @@ var _ transferStore = (*store.ObjectStore)(nil)
 // authenticated; use only on a trusted network. Automatic discovery and repair
 // are not provided.
 type Node struct {
-	ID       string
-	root     string
-	store    *store.ObjectStore
-	listener *peerconn.Listener
+	ID        string
+	root      string
+	store     *store.ObjectStore
+	listener  *peerconn.Listener
+	publisher *publisher
 
 	mu          sync.Mutex
 	replication ReplicationStats
@@ -30,6 +33,16 @@ type Node struct {
 
 // New starts a node listening on addr. Close it when no longer needed.
 func New(root, addr string) (*Node, error) {
+	return NewWithOptions(context.Background(), root, addr, Options{})
+}
+
+type Options struct {
+	PublishCatalog bool
+	Logger         *slog.Logger
+}
+
+// NewWithOptions enables only the explicitly configured roles.
+func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node, error) {
 	id, err := LoadIdentity(root)
 	if err != nil {
 		return nil, err
@@ -39,11 +52,25 @@ func New(root, addr string) (*Node, error) {
 		root:  root,
 		store: store.NewObjectStore(filepath.Join(root, "storage")),
 	}
-	l, err := peerconn.Listen(addr, func(_ context.Context, rw io.ReadWriter) {
-		n.transfers().serve(rw)
+	if opts.PublishCatalog {
+		db, count, err := catalog.Open(ctx, root, n.store, maxObjectSize)
+		if err != nil {
+			return nil, err
+		}
+		n.publisher = &publisher{db: db}
+		if count > 0 {
+			logger := opts.Logger
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.Warn("catalog objects unavailable", "count", count)
+		}
+	}
+	l, err := peerconn.Listen(addr, func(call context.Context, rw io.ReadWriter) {
+		n.transfers().serve(call, rw)
 	})
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, n.publisher.close())
 	}
 	n.listener = l
 	return n, nil
@@ -68,7 +95,7 @@ func (n *Node) Ready() error {
 }
 
 // Close stops admission and waits for in-flight server connections to exit.
-func (n *Node) Close() error { return n.listener.Close() }
+func (n *Node) Close() error { return errors.Join(n.listener.Close(), n.publisher.close()) }
 
 // Put writes a local object and returns its content identifier.
 func (n *Node) Put(r io.Reader) (string, error)      { return n.store.Put(r) }
@@ -77,7 +104,11 @@ func (n *Node) Get(id string) (io.ReadCloser, error) { return n.store.Get(id) }
 // transfers binds the current identity and store for inbound dispatch
 // and outbound object transfers.
 func (n *Node) transfers() transfer {
-	return transfer{nodeID: n.ID, store: n.store, dial: peerconn.DialTCP}
+	t := transfer{nodeID: n.ID, store: n.store, dial: peerconn.DialTCP}
+	if n.publisher != nil {
+		t.catalog = n.publisher.db
+	}
+	return t
 }
 
 // ReplicationStats counts completed outbound pushes over a node's lifetime.
