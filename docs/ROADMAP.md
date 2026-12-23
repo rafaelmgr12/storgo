@@ -3,8 +3,9 @@
 **v0.4 is complete.** All five [completion checks](#v04-completion-checks)
 are done. Storgo uses the [experimental Go messaging API](peer-messaging.md)
 for peer identity requests. The [adoption review](rfcs/0002-peer-messaging.md#adoption-review)
-records the results and the pending first-use check. Automatic replication
-remains proposed.
+records the results and the pending first-use check.
+[RFC 0003](rfcs/0003-pull-based-object-replication.md) defines automatic
+replication for v0.5. Implementation is pending.
 
 **[First sync test](product/vision.md).** Can someone save a file on a laptop while their
 desktop is off, then tell when that version is available in the desktop
@@ -19,7 +20,7 @@ identify the latest copy, explain pending work and recover from failure.
 | [v0.2 — Distributed storage](v0.2.md) | Implemented | Push and fetch whole objects between explicitly selected nodes. |
 | [v0.3 — Developer experience](v0.3.md) | Implemented | Run nodes and use the CLI, HTTP API or Compose walkthrough. |
 | [v0.4 — Reliability and observability](v0.4-observability.md) | Implemented | Inspect HTTP requests and individual push outcomes, and reconcile explicit peers. |
-| [v0.5 — Automatic replication](#v05--automatic-replication) | Proposed | Resume pending object delivery to one configured desktop after a restart or outage. |
+| [v0.5 — Automatic replication](#v05--automatic-replication) | Design accepted | Pull missing objects from one configured source after a restart or outage. |
 | [v0.6 — One-way folder sync](#v06--one-way-folder-sync) | Proposed | Open the latest delivered file on the desktop and see any conflicts. |
 | [v0.7 — Secure pairing](#v07--secure-pairing) | Proposed | Approve or revoke devices and limit their access to specific folders. |
 | [v0.8 — Self-hosted delivery](#v08--self-hosted-delivery) | Proposed | Store a file on a third device when the laptop and desktop are never online together. |
@@ -142,30 +143,27 @@ Keep object storage independent of folder names and version policy.
 The open-source local and self-hosted modes should work independently
 of any managed service, including during setup and recovery.
 
-Before building the queue, draft RFC 0003 on delivery guarantees, restart
-behavior and the distinction between receiving an object, accepting
-responsibility for onward delivery and publishing a revision in a folder.
 Ask five people about their last real transfer. Record whether their
 devices were ever online together on the same network.
 
 ### v0.5 — Automatic replication
 
-- [ ] Opt in to one local object plus one named remote copy. Preserve the
-  local-only upload and manual replication APIs. Record the object ID and
-  intended destination durably before reporting that delivery is queued.
-  Expose pending, confirmed and blocked states, with the last error.
-- [ ] Recover pending work at startup. Bound concurrency, use backoff for
-  transient failures and stop retrying unsupported sizes or invalid targets.
-  Use the existing verified transfer path. Check the expected node ID as
-  well as the object ID. A node ID alone cannot authenticate a peer.
-- [ ] Start with the desktop off, queue an object, restart the sender, then
-  bring the desktop online. Verify the remote digest without a manual push.
-  Drop an acknowledgement and retry. Expect one stored object and no
-  outstanding work. A different node at the same address must never count
-  as the intended destination.
+[RFC 0003](rfcs/0003-pull-based-object-replication.md) ·
+[Tech Spec 0003](tech-specs/0003-pull-based-object-replication.md) ·
+[Implementation Plan 0003](plans/0003-pull-based-object-replication.md)
 
-Confirmation records a past receipt. Periodic repair after a confirmed
-copy disappears and arbitrary replica counts are separate follow-ups.
+- [ ] Persist only explicitly selected IDs in the source catalog. Preserve
+  local-only uploads and manual transfers. Keep both roles off by default.
+- [ ] Read the catalog in pages of up to 256 IDs. Check the expected source
+  on every page and object response. Node IDs do not authenticate peers.
+- [ ] Pull missing objects sequentially at startup and 30 seconds after each
+  cycle. Resume after an interruption by checking the destination store.
+- [ ] With B offline, share ten objects on A and keep one private. Restart
+  A and then B. Verify the ten digests, absence of the private object and
+  zero downloads during the next unchanged scan.
+
+Only B reports local receipt. Folder publication, remote confirmation and
+recovery from silent corruption remain separate concerns.
 
 ### v0.6 — One-way folder sync
 

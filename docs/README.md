@@ -18,7 +18,9 @@ for the command list.
 
 - Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
 - [Current roadmap](ROADMAP.md) — v0.4 complete, v0.5 proposed
-- [RFC 0003 — Pull-based object replication](rfcs/0003-pull-based-object-replication.md) — proposed
+- [RFC 0003 — Pull-based object replication](rfcs/0003-pull-based-object-replication.md) — accepted
+- [Tech Spec 0003 — Pull-based object replication](tech-specs/0003-pull-based-object-replication.md)
+- [Implementation Plan 0003 — Pull-based object replication](plans/0003-pull-based-object-replication.md)
 - [RFC 0002 — Exchange messages between Go peers](rfcs/0002-peer-messaging.md) · [Investigation](rfcs/0002-p2p-evidence.md)
 - [Peer messaging adoption review](rfcs/0002-peer-messaging.md#adoption-review) · [Benchmark results](benchmarks/0002-peer-messaging.md)
 - [Tech Spec 0002 — Go peer messaging](tech-specs/0002-peer-messaging.md)

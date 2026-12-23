@@ -1319,19 +1319,20 @@ The proposed public API is not yet available. See
 
 ### 18.6. v0.5 — Automatic Replication
 
-The proposed first step keeps one local copy and queues delivery to one
-configured peer. Pending work survives restarts. The sender limits concurrent
-transfers and waits longer between retries after temporary failures.
+[RFC 0003 — Pull-based object replication](rfcs/0003-pull-based-object-replication.md) ·
+[Tech Spec 0003](tech-specs/0003-pull-based-object-replication.md) ·
+[Implementation Plan 0003](plans/0003-pull-based-object-replication.md)
 
 ```mermaid
 flowchart TD
-    Upload[Local object] --> Queue[Persist pending delivery]
-    Queue --> Send[Send to configured peer]
-    Send --> Check{Matching receipt?}
-    Check -->|Yes| Done[Object confirmed]
-    Check -->|Temporary failure| Retry[Wait before retry]
-    Retry --> Send
-    Check -->|Wrong destination| Blocked[Report blocked delivery]
+    Start[Start on B] --> Page[Request catalog page from A]
+    Page -->|Valid page| Check[Check local objects]
+    Check --> Pull[Fetch missing objects in order]
+    Pull --> More{Next cursor?}
+    More -->|Yes| Page
+    More -->|No| Wait[Wait 30 seconds]
+    Page -->|Unavailable| Wait
+    Wait --> Start
 ```
 
 ### 18.7. v0.6 — One-way Folder Sync
