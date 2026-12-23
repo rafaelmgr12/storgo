@@ -1,0 +1,15 @@
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/catalog/migrations
+    queries: internal/catalog/queries.sql
+    gen:
+      go:
+        package: catalogdb
+        out: internal/catalog/catalogdb
+        sql_package: database/sql
+        emit_empty_slices: true
+        omit_unused_structs: true
+        overrides:
+          - column: shared_objects.available
+            go_type: bool

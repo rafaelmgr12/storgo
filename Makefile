@@ -5,9 +5,12 @@ DATA ?= $(or $(STORGO_DATA_DIR),./storgo-data)
 HTTP ?= $(or $(STORGO_HTTP_ADDR),127.0.0.1:8080)
 P2P ?= $(or $(STORGO_P2P_ADDR),127.0.0.1:7000)
 BENCHTIME ?= 1s
+SQLC ?= sqlc
+SQLC_VERSION := v1.31.1
 export API DATA HTTP P2P FILE ID PEER BODY
 
 .PHONY: help deps build daemon run serve put get replicate fetch reconcile health ready metrics
+.PHONY: sqlc-version sqlc-generate sqlc-check
 .PHONY: fmt vet test race check coverage bench bench-store bench-node clean
 .PHONY: docker-build docker-e2e up down logs ps
 
@@ -48,6 +51,16 @@ health ready metrics:
 
 reconcile: ## Send ID to the peers in BODY (JSON)
 	@curl -fsS -H 'Content-Type: application/json' --data-raw "$${BODY:?set BODY to a JSON object with a peers array}" "$${API%/}/reconcile/$${ID:?set ID=digest}"
+
+sqlc-version:
+	@test "$$($(SQLC) version)" = "$(SQLC_VERSION)" || { echo "Install sqlc $(SQLC_VERSION)" >&2; exit 1; }
+
+sqlc-generate: sqlc-version ## Generate Go catalog queries from SQL
+	$(SQLC) generate
+
+sqlc-check: sqlc-version ## Validate SQL and check generated catalog queries
+	$(SQLC) vet
+	$(SQLC) diff
 
 fmt: ## Format Go sources in place
 	go fmt ./...

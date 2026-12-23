@@ -153,6 +153,16 @@ its compatible dependencies in the catalog PR after checking the project's
 [Go version](../../go.mod), Linux and macOS. Report any required toolchain
 change separately before raising the minimum version.
 
+The [migration runner](../../internal/catalog/migrate.go) embeds the
+[versioned SQL files](../../internal/catalog/migrations). Version 1 matches
+the original catalog, including its existing `user_version`. On startup the
+runner checks the installed schema against an in-memory database built from
+the same migrations. It applies pending versions and updates the version
+in one transaction. It rejects gaps, schema drift and newer versions.
+[sqlc](../../sqlc.yaml) reads the same files to generate typed
+[queries](../../internal/catalog/queries.sql) for shares, removals, both
+page scans and availability updates. See the [development workflow](../commands.md#catalog-migrations-and-sqlc).
+
 Keep `<data>/catalog.db` outside `storage/`, private to the node's OS user.
 Use a single pooled connection, rollback journaling, synchronous FULL and
 a bounded busy timeout of 2 seconds. Apply connection settings on every

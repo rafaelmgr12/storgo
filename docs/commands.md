@@ -70,6 +70,40 @@ assume the [default environment](v0.3.md#configuration). Make variables
 | `make bench-store`, `make bench-node` | Measure storage or reconciliation. Use `BENCHTIME=1x` for a smoke test. |
 | `make clean` | Remove the two binaries and coverage report. Node data stays on disk. |
 
+## Catalog migrations and sqlc
+
+The catalog uses [numbered SQLite migrations](../internal/catalog/migrations)
+as the schema for both the publisher and [sqlc](../sqlc.yaml). The daemon
+embeds the SQL files and applies pending versions at publisher startup.
+Generated Go files are committed so normal builds, Docker and tests need
+only the existing Go dependencies.
+
+For catalog changes, install [sqlc v1.31.1](https://github.com/sqlc-dev/sqlc/releases/tag/v1.31.1)
+on your PATH or pass `SQLC=/path/to/sqlc` to Make.
+
+1. For a schema change, append the next file, for example
+   `internal/catalog/migrations/0002_add_index.sql`. Use four consecutive
+   digits starting at `0001`. Keep previous files unchanged. Write forward
+   SQL that works on both an empty database and existing data. The runner
+   owns transaction boundaries and `PRAGMA user_version`.
+2. Edit [queries.sql](../internal/catalog/queries.sql) for query changes.
+   A query-only change needs no migration.
+3. Regenerate, check for stale output and test the catalog.
+
+   ```sh
+   make sqlc-generate
+   make sqlc-check
+   go test ./internal/catalog/...
+   ```
+
+4. Commit the changed SQL and [generated Go files](../internal/catalog/catalogdb)
+   together. Include an upgrade test that preserves existing selections.
+   Run `make sqlc-check` alone to verify a checkout without rewriting files.
+
+Stop the publisher and back up its data directory before upgrading.
+A failed migration rolls back all pending changes. An older binary rejects
+newer schemas. Restore the pre-upgrade backup if a downgrade requires it.
+
 ## Docker Compose
 
 Stop local servers using ports 8080 and 8081 first. Use `make docker-build`
