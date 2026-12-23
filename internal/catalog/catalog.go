@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/rafaelmgr12/storgo/internal/catalog/catalogdb"
 	"github.com/rafaelmgr12/storgo/internal/store"
 	_ "modernc.org/sqlite"
 )
@@ -18,15 +19,9 @@ const PageSize = 256
 
 var ErrUnavailable = errors.New("catalog unavailable")
 
-const table = `CREATE TABLE shared_objects (
- object_id TEXT PRIMARY KEY COLLATE BINARY
-   CHECK(length(object_id)=64 AND object_id NOT GLOB '*[^0-9a-f]*'),
- available INTEGER NOT NULL CHECK(available IN (0,1))
-) WITHOUT ROWID`
-const index = `CREATE INDEX listed_objects ON shared_objects(available,object_id)`
-
 type Catalog struct {
 	db      *sql.DB
+	queries *catalogdb.Queries
 	objects *store.ObjectStore
 	maxSize int64
 }
@@ -56,8 +51,8 @@ func Open(ctx context.Context, root string, objects *store.ObjectStore, maxSize 
 		return nil, 0, err
 	}
 	db.SetMaxOpenConns(1)
-	c := &Catalog{db: db, objects: objects, maxSize: maxSize}
-	if err = c.init(ctx); err != nil {
+	c := &Catalog{db: db, queries: catalogdb.New(db), objects: objects, maxSize: maxSize}
+	if err = migrate(ctx, db, migrations); err != nil {
 		db.Close()
 		return nil, 0, fmt.Errorf("catalog schema: %w", err)
 	}
@@ -70,40 +65,6 @@ func Open(ctx context.Context, root string, objects *store.ObjectStore, maxSize 
 }
 
 func (c *Catalog) Close() error { return c.db.Close() }
-
-func (c *Catalog) init(ctx context.Context) error {
-	tx, err := c.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var version, count int
-	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return err
-	}
-	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'`).Scan(&count); err != nil {
-		return err
-	}
-	switch {
-	case version == 0 && count == 0:
-		for _, s := range []string{table, index, "PRAGMA user_version=1"} {
-			if _, err = tx.ExecContext(ctx, s); err != nil {
-				return err
-			}
-		}
-	case version == 1 && count == 2:
-		var matches int
-		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE sql IN (?,?)", table, index).Scan(&matches); err != nil {
-			return err
-		}
-		if matches != 2 {
-			return errors.New("unexpected catalog schema")
-		}
-	default:
-		return fmt.Errorf("unsupported catalog schema (version %d)", version)
-	}
-	return tx.Commit()
-}
 
 func (c *Catalog) verify(id string) error {
 	r, size, err := c.objects.OpenVerified(id)
@@ -124,15 +85,16 @@ func (c *Catalog) Set(ctx context.Context, id string, shared bool) error {
 	if !store.ValidObjectID(id) {
 		return store.ErrInvalidObjectID
 	}
-	query := "DELETE FROM shared_objects WHERE object_id=?"
+	var err error
 	if shared {
 		if err := c.verify(id); err != nil {
 			return err
 		}
-		query = `INSERT INTO shared_objects(object_id,available) VALUES(?,1)
-   ON CONFLICT(object_id) DO UPDATE SET available=1`
+		err = c.queries.Share(ctx, id)
+	} else {
+		err = c.queries.Unshare(ctx, id)
 	}
-	if _, err := c.db.ExecContext(ctx, query, id); err != nil {
+	if err != nil {
 		return errors.Join(ErrUnavailable, err)
 	}
 	return nil
@@ -148,36 +110,24 @@ func (c *Catalog) List(ctx context.Context, after string) (Page, error) {
 	if after != "" && !store.ValidObjectID(after) {
 		return Page{}, store.ErrInvalidObjectID
 	}
-	return c.page(ctx, after, true)
+	return page(c.queries.ListAvailable(ctx, catalogdb.ListAvailableParams{
+		AfterID: after, PageSize: PageSize + 1,
+	}))
 }
 
-func (c *Catalog) page(ctx context.Context, after string, onlyAvailable bool) (Page, error) {
-	query := "SELECT object_id FROM shared_objects WHERE object_id > ?"
-	if onlyAvailable {
-		query += " AND available=1"
-	}
-	rows, err := c.db.QueryContext(ctx, query+" ORDER BY object_id LIMIT ?", after, PageSize+1)
+func page(ids []string, err error) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	defer rows.Close()
-	p := Page{IDs: []string{}}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return Page{}, err
-		}
+	for _, id := range ids {
 		if !store.ValidObjectID(id) {
 			return Page{}, store.ErrInvalidObjectID
 		}
-		if len(p.IDs) == PageSize {
-			p.Next = p.IDs[PageSize-1]
-			continue
-		}
-		p.IDs = append(p.IDs, id)
 	}
-	if err := rows.Err(); err != nil {
-		return Page{}, err
+	p := Page{IDs: ids}
+	if len(ids) > PageSize {
+		p.IDs = ids[:PageSize]
+		p.Next = p.IDs[PageSize-1]
 	}
 	return p, nil
 }
@@ -188,7 +138,9 @@ func (c *Catalog) refresh(ctx context.Context) (int, error) {
 	var unavailable int
 	var after string
 	for {
-		p, err := c.page(ctx, after, false)
+		p, err := page(c.queries.ListSelected(ctx, catalogdb.ListSelectedParams{
+			AfterID: after, PageSize: PageSize + 1,
+		}))
 		if err != nil {
 			return 0, err
 		}
@@ -220,8 +172,11 @@ func (c *Catalog) updateBatch(ctx context.Context, ids []string, available []boo
 		return err
 	}
 	defer tx.Rollback()
+	q := c.queries.WithTx(tx)
 	for i, id := range ids {
-		if _, err := tx.ExecContext(ctx, "UPDATE shared_objects SET available=? WHERE object_id=?", available[i], id); err != nil {
+		if err := q.SetAvailability(ctx, catalogdb.SetAvailabilityParams{
+			ObjectID: id, Available: available[i],
+		}); err != nil {
 			return err
 		}
 	}
