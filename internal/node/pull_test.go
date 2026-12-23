@@ -193,23 +193,24 @@ func pullOnce(t testing.TB, root, addr, id string) (*Node, cycleStats) {
 
 func TestPullAfterOutage(t *testing.T) {
 	aRoot, bRoot := t.TempDir(), t.TempDir()
+	addr := "127.0.0.1:0"
 	openA := func() *Node {
-		n, err := NewWithOptions(context.Background(), aRoot, "127.0.0.1:0", Options{PublishCatalog: true})
+		n, err := NewWithOptions(context.Background(), aRoot, addr, Options{PublishCatalog: true})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
 	a := openA()
-	b, err := New(bRoot, "127.0.0.1:0")
+	addr = a.Addr()
+	b, initial := pullOnce(t, bRoot, addr, a.ID)
+	if initial != (cycleStats{"complete", 1, 0, 0, 0, 0}) {
+		t.Fatal(initial)
+	}
+	sentinel, err := b.store.Put(strings.NewReader("private B"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sentinel, err := b.Put(strings.NewReader("private B"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.Close()
 	private, err := a.Put(strings.NewReader("private A"))
 	if err != nil {
 		t.Fatal(err)
@@ -240,7 +241,8 @@ func TestPullAfterOutage(t *testing.T) {
 	if err := b.store.Verify(private); !errors.Is(err, store.ErrObjectNotFound) {
 		t.Fatal(err)
 	}
-	if _, s := pullOnce(t, bRoot, a.Addr(), id); s != (cycleStats{"complete", 1, 10, 10, 0, 0}) {
-		t.Fatal(s)
+	o := &pullObserver{}
+	if _, s := pullOnce(t, bRoot, o.listen(t, a), id); s != (cycleStats{"complete", 1, 10, 10, 0, 0}) || o.pages.Load() != 1 || o.gets.Load() != 0 {
+		t.Fatal(s, o.pages.Load(), o.gets.Load())
 	}
 }

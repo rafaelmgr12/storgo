@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted in [#82](https://github.com/rafaelmgr12/storgo/pull/82). Implementation pending. |
+| Status | Accepted in [#82](https://github.com/rafaelmgr12/storgo/pull/82). [Pilot guide](../v0.5.md). |
 | Delivery | [Tech Spec 0003](../tech-specs/0003-pull-based-object-replication.md) · [Implementation Plan 0003](../plans/0003-pull-based-object-replication.md) |
 | Milestone | `storgod` v0.5 |
 | Baseline | [`4366552`](https://github.com/rafaelmgr12/storgo/tree/4366552aaa1cc7613d9ac1e93e71cfbdafa9011f) |
