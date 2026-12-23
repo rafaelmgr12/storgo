@@ -21,11 +21,13 @@ var _ transferStore = (*store.ObjectStore)(nil)
 // authenticated; use only on a trusted network. Automatic discovery and repair
 // are not provided.
 type Node struct {
-	ID        string
-	root      string
-	store     *store.ObjectStore
-	listener  *peerconn.Listener
-	publisher *publisher
+	ID         string
+	root       string
+	store      *store.ObjectStore
+	listener   *peerconn.Listener
+	publisher  *publisher
+	cancelPull context.CancelFunc
+	pullDone   chan struct{}
 
 	mu          sync.Mutex
 	replication ReplicationStats
@@ -37,14 +39,18 @@ func New(root, addr string) (*Node, error) {
 }
 
 type Options struct {
-	PublishCatalog bool
-	Logger         *slog.Logger
+	PublishCatalog   bool
+	PullFrom, PullID string
+	Logger           *slog.Logger
 }
 
 // NewWithOptions enables only the explicitly configured roles.
 func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node, error) {
 	id, err := LoadIdentity(root)
 	if err != nil {
+		return nil, err
+	}
+	if err := opts.validateSource(id); err != nil {
 		return nil, err
 	}
 	n := &Node{
@@ -73,6 +79,9 @@ func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node
 		return nil, errors.Join(err, n.publisher.close())
 	}
 	n.listener = l
+	if opts.PullFrom != "" {
+		n.startPull(ctx, opts)
+	}
 	return n, nil
 }
 
@@ -95,7 +104,16 @@ func (n *Node) Ready() error {
 }
 
 // Close stops admission and waits for in-flight server connections to exit.
-func (n *Node) Close() error { return errors.Join(n.listener.Close(), n.publisher.close()) }
+func (n *Node) Close() error {
+	if n.cancelPull != nil {
+		n.cancelPull()
+	}
+	err := n.listener.Close()
+	if n.pullDone != nil {
+		<-n.pullDone
+	}
+	return errors.Join(err, n.publisher.close())
+}
 
 // Put writes a local object and returns its content identifier.
 func (n *Node) Put(r io.Reader) (string, error)      { return n.store.Put(r) }
