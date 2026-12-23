@@ -36,6 +36,8 @@ func client(ctx context.Context, args []string, out io.Writer) error {
 		}
 		defer file.Close()
 		return c.Put(ctx, file, out)
+	case "share", "unshare":
+		return c.SetShared(ctx, arg, command == "share", out)
 	case "get":
 		return c.Get(ctx, arg, out)
 	case "replicate", "fetch":

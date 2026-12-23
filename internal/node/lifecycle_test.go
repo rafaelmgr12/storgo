@@ -171,7 +171,7 @@ func TestReconcileAttemptsEachAddressOnce(t *testing.T) {
 			}
 			count++
 			c.SetDeadline(time.Now().Add(5 * time.Second))
-			b.transfers().serve(c)
+			b.transfers().serve(context.Background(), c)
 			c.Close()
 		}
 	}()

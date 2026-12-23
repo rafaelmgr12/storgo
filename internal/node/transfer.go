@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/rafaelmgr12/storgo/internal/catalog"
 	"github.com/rafaelmgr12/storgo/internal/peerconn"
+	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
 
 // transferStore owns integrity and publication. The peer protocol owns framing,
@@ -20,17 +22,24 @@ const maxObjectSize int64 = 64 << 20
 
 // transfer handles one peer operation using a borrowed stream.
 type transfer struct {
-	nodeID string
-	store  transferStore
-	dial   peerconn.DialFunc
+	catalog *catalog.Catalog
+	nodeID  string
+	store   transferStore
+	dial    peerconn.DialFunc
 }
 
-func (t transfer) serve(c io.ReadWriter) {
-	m, err := readMessage(c)
+func (t transfer) serve(ctx context.Context, c io.ReadWriter) {
+	raw, err := p2p.ReadFrame(c)
+	if err != nil {
+		return
+	}
+	m, err := decodeMessage(raw)
 	if err != nil {
 		return
 	}
 	switch m.Type {
+	case "catalog":
+		t.serveCatalog(ctx, c, raw)
 	case "hello":
 		_ = writeMessage(c, message{Type: "ok", NodeID: t.nodeID})
 	case "put":

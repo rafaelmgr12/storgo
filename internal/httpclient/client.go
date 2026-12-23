@@ -44,6 +44,15 @@ func (c *Client) Get(ctx context.Context, id string, out io.Writer) error {
 	return c.do(ctx, http.MethodGet, "/objects/"+url.PathEscape(id), nil, out)
 }
 
+// SetShared updates membership on the local HTTP server.
+func (c *Client) SetShared(ctx context.Context, id string, shared bool, out io.Writer) error {
+	method := http.MethodDelete
+	if shared {
+		method = http.MethodPut
+	}
+	return c.do(ctx, method, "/catalog/"+url.PathEscape(id), nil, out)
+}
+
 // Replicate pushes id to peer and writes the JSON response to out.
 func (c *Client) Replicate(ctx context.Context, peer, id string, out io.Writer) error {
 	return c.transfer(ctx, "/replicate/", peer, id, out)

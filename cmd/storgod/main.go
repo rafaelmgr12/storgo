@@ -20,7 +20,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: storgod serve|put|get|replicate|fetch [options]")
+		return errors.New("usage: storgod serve|put|get|replicate|fetch|share|unshare [options]")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
