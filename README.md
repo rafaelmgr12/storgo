@@ -8,6 +8,9 @@ Store immutable objects by SHA-256 digest and copy them between explicit peers.
 **Use a trusted network.** The HTTP and P2P interfaces have no authentication
 or TLS. Keep the default loopback addresses for local development.
 
+Try [automatic replication](docs/v0.5.md) to select objects on one node
+and let a second node catch up after an outage. Both roles default to off.
+
 ## Try it with Docker Compose
 
 With Docker Compose and GNU Make, run `make up` to start two nodes on

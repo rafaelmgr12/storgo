@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed for review. No runtime changes yet. |
+| Status | Approved in [#83](https://github.com/rafaelmgr12/storgo/pull/83). [Pilot guide](../v0.5.md). |
 | Decision | [RFC 0003](../rfcs/0003-pull-based-object-replication.md) · [Implementation plan](../plans/0003-pull-based-object-replication.md) |
 | Baseline | [`9764511`](https://github.com/rafaelmgr12/storgo/tree/976451195437cc8dfcdb605ab5a66da757ec39dc) · `storgod` v0.4 |
 | Target | One shared collection on A, one configured source on B, trusted network |
@@ -31,10 +31,10 @@ nonempty host, port 1–65535 and 64 lowercase hex digits for the expected
 same settings on restart through the service configuration. Do not learn or
 replace the ID from a remote reply. Neither role implies the other.
 
-### Proposed local walkthrough
+### Local walkthrough
 
 Run each server in its own terminal. This example assumes a candidate binary
-on PATH, curl and jq. It illustrates the proposed commands after implementation.
+on PATH, curl and jq.
 
 ```sh
 # Terminal A

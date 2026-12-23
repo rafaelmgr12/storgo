@@ -275,3 +275,37 @@ func TestChangesBetweenPages(t *testing.T) {
 		t.Fatal(ids)
 	}
 }
+
+func TestCloseDuringPageQuery(t *testing.T) {
+	c := open(t, t.TempDir(), 0)
+	// Occupy the only connection. The page query must exit even when the
+	// publisher shuts down before SQLite can supply a connection.
+	conn, err := c.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	before := c.db.Stats().WaitCount
+	query, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := c.List(query, ""); done <- err }()
+	for c.db.Stats().WaitCount == before {
+		select {
+		case <-query.Done():
+			t.Fatal(query.Err())
+		case <-time.After(time.Millisecond):
+		}
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err == nil || query.Err() != nil {
+			t.Fatal(err)
+		}
+	case <-query.Done():
+		t.Fatal(query.Err())
+	}
+}

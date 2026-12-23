@@ -1277,7 +1277,7 @@ milestones. These do not necessarily correspond to published releases.
 | v0.3 | Developer Experience | Implemented |
 | v0.4 | Reliability and Observability | Implemented |
 | RFC 0002 | Reusable Peer Messaging | Selected for a prototype |
-| v0.5 | Automatic Replication | Proposed |
+| v0.5 | [Automatic Replication](v0.5.md) | Under verification |
 | v0.6 | One-way Folder Sync | Proposed |
 
 ### 18.1. v0.1 — Local Storage

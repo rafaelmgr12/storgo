@@ -12,12 +12,13 @@ for the command list.
 | [Exchange messages between Go peers](peer-messaging.md) | Experimental `p2p.Listen` and `p2p.Call`, two-way echo and Storgo hello |
 | [CLI and HTTP API](v0.3.md) | Configuration, routes and Docker Compose |
 | [Observability and reconciliation](v0.4-observability.md) | Logs, health, readiness, metrics and partial failures |
+| [Automatic replication](v0.5.md) | Two-node pilot, selection, recovery and [verification results](benchmarks/0003-pull-based-object-replication.md) |
 | [Development commands](commands.md) | Building, running, testing and benchmarking |
 
 ## Project planning
 
 - Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
-- [Current roadmap](ROADMAP.md) — v0.4 complete, v0.5 proposed
+- [Current roadmap](ROADMAP.md) — v0.4 complete, v0.5 pilot under verification
 - [RFC 0003 — Pull-based object replication](rfcs/0003-pull-based-object-replication.md) — accepted
 - [Tech Spec 0003 — Pull-based object replication](tech-specs/0003-pull-based-object-replication.md)
 - [Implementation Plan 0003 — Pull-based object replication](plans/0003-pull-based-object-replication.md)

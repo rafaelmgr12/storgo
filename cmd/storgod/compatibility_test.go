@@ -113,6 +113,11 @@ func (n *binaryNode) stop(t *testing.T) {
 
 func startBinary(t *testing.T, bin, root string) *binaryNode {
 	t.Helper()
+	return startWithOptions(t, bin, root, os.Stderr)
+}
+
+func startWithOptions(t *testing.T, bin, root string, logs io.Writer, flags ...string) *binaryNode {
+	t.Helper()
 	// The server prints the configured HTTP address, so reserve a port first.
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -122,8 +127,9 @@ func startBinary(t *testing.T, bin, root string) *binaryNode {
 	l.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, bin, "serve", "-data", root, "-http", addr, "-p2p", "127.0.0.1:0")
-	cmd.Stderr = os.Stderr
+	args := []string{"serve", "-data", root, "-http", addr, "-p2p", "127.0.0.1:0"}
+	cmd := exec.CommandContext(ctx, bin, append(args, flags...)...)
+	cmd.Stderr = logs
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -159,5 +165,89 @@ func startBinary(t *testing.T, bin, root string) *binaryNode {
 			t.Fatal(err)
 		case <-time.After(10 * time.Millisecond):
 		}
+	}
+}
+
+// Opt in with the same two binaries as TestBinaryCompatibility.
+func TestPullCompatibility(t *testing.T) {
+	base, candidate := os.Getenv("STORGO_BASELINE_BIN"), os.Getenv("STORGO_CANDIDATE_BIN")
+	if base == "" && candidate == "" {
+		t.Skip("set STORGO_BASELINE_BIN and STORGO_CANDIDATE_BIN")
+	}
+	if base == "" || candidate == "" {
+		t.Fatal("both binary paths are required")
+	}
+	for _, key := range []string{"STORGO_PUBLISH_CATALOG", "STORGO_PULL_FROM", "STORGO_PULL_ID"} {
+		t.Setenv(key, "")
+	}
+	for name, binary := range map[string]string{"legacy": base, "disabled": candidate} {
+		t.Run(name, func(t *testing.T) {
+			a := startBinary(t, binary, t.TempDir())
+			path := filepath.Join(t.TempDir(), "cycles")
+			logs, err := os.Create(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { logs.Close() })
+			root := t.TempDir()
+			b := startWithOptions(t, candidate, root, logs, "-pull-from", a.peer, "-pull-id", a.id)
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var cycle struct {
+					Msg, Outcome    string
+					Pages, Received int
+				}
+				for _, line := range bytes.Split(raw, []byte("\n")) {
+					if json.Unmarshal(line, &cycle) == nil && cycle.Msg == "pull_cycle" {
+						break
+					}
+				}
+				if cycle.Msg == "pull_cycle" {
+					if cycle.Outcome != "unavailable" || cycle.Pages != 0 || cycle.Received != 0 {
+						t.Fatal(cycle)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("missing cycle: %s", raw)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			b.request(t, "GET", "/ready", nil, 200)
+			for _, op := range []string{"replicate", "fetch", "reconcile"} {
+				src, dst := b, a
+				if op == "fetch" {
+					src, dst = a, b
+				}
+				data := []byte(op)
+				id := fmt.Sprintf("%x", sha256.Sum256(data))
+				src.request(t, "POST", "/objects", data, 201)
+				dst.request(t, "GET", "/objects/"+id, nil, 404)
+				a.request(t, "PUT", "/catalog/"+id, nil, 404)
+				if op == "reconcile" {
+					b.request(t, "POST", "/reconcile/"+id, []byte(fmt.Sprintf(`{"peers":[%q]}`, a.peer)), 200)
+				} else {
+					b.request(t, "POST", "/"+op+"/"+id+"?peer="+a.peer, nil, 200)
+				}
+				if !bytes.Equal(dst.request(t, "GET", "/objects/"+id, nil, 200), data) {
+					t.Fatal(op)
+				}
+			}
+			b.stop(t)
+			old := startBinary(t, base, root)
+			if old.id != b.id {
+				t.Fatal("identity changed")
+			}
+			for _, value := range []string{"replicate", "fetch", "reconcile"} {
+				key := fmt.Sprintf("%x", sha256.Sum256([]byte(value)))
+				if string(old.request(t, "GET", "/objects/"+key, nil, 200)) != value {
+					t.Fatal(value)
+				}
+			}
+		})
 	}
 }
