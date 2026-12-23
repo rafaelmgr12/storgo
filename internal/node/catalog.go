@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"sync"
 
 	"github.com/rafaelmgr12/storgo/internal/catalog"
+	"github.com/rafaelmgr12/storgo/internal/replication"
 	"github.com/rafaelmgr12/storgo/internal/store"
 	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
@@ -53,8 +53,8 @@ func (n *Node) SetShared(ctx context.Context, id string, shared bool) error {
 }
 
 var (
-	errBadPage       = errors.New("invalid catalog page")
-	errSourceChanged = errors.New("unexpected source identity")
+	errBadPage       = replication.ErrProtocol
+	errSourceChanged = replication.ErrIdentity
 )
 
 // Reject ambiguous top-level fields (including duplicate or differently

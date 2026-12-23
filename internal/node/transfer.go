@@ -123,6 +123,12 @@ func (t transfer) respondToPut(c io.ReadWriter, m message) {
 }
 
 func (t transfer) fetch(ctx context.Context, addr, id string) error {
+	return t.fetchFrom(ctx, addr, id, "")
+}
+
+// Automatic downloads pin the expected source on each separate connection.
+// The historical manual fetch contract only requires a matching object ID.
+func (t transfer) fetchFrom(ctx context.Context, addr, id, expected string) error {
 	return peerconn.Transfer(ctx, addr, t.dial, func(c io.ReadWriter) error {
 		if err := writeMessage(c, message{Type: "get", NodeID: t.nodeID, ID: id}); err != nil {
 			return err
@@ -130,6 +136,9 @@ func (t transfer) fetch(ctx context.Context, addr, id string) error {
 		m, err := readMessage(c)
 		if err != nil {
 			return err
+		}
+		if m.Type == "object" && expected != "" && m.NodeID != expected {
+			return errSourceChanged
 		}
 		if m.Type != "object" || m.ID != id {
 			return fmt.Errorf("fetch rejected: %s", m.Error)
