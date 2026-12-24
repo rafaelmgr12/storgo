@@ -42,3 +42,30 @@ jobs:
       - name: Build
         run: |
           go build -v ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+      # Keep this version equal to GOLANGCI_LINT_VERSION in the Makefile.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      # Use the newest patch so fixed standard library issues are not reported.
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          check-latest: true
+      - run: make vuln

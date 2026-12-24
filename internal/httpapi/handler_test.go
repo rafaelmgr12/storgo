@@ -66,7 +66,7 @@ func TestObjectAndPeerEndpoints(t *testing.T) {
 	}
 	data, err := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if err != nil || resp.StatusCode != 200 || string(data) != "example" {
+	if err != nil || resp.StatusCode != http.StatusOK || string(data) != "example" {
 		t.Fatalf("get: %d %q %v", resp.StatusCode, data, err)
 	}
 	resp, err = http.Get(sa.URL + "/objects/invalid")
@@ -74,7 +74,7 @@ func TestObjectAndPeerEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 400 {
+	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid ID: %d", resp.StatusCode)
 	}
 }
@@ -196,7 +196,7 @@ func TestSelectionFailures(t *testing.T) {
 	check := func(id string, want int) {
 		t.Helper()
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("PUT", "/catalog/"+id, nil))
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/catalog/"+id, nil))
 		if w.Code != want || strings.Contains(w.Body.String(), root) {
 			t.Fatalf("want %d, got %d %s", want, w.Code, w.Body)
 		}
