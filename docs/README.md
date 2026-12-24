@@ -25,6 +25,7 @@ for the command list.
 
 - Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
 - [Current roadmap](ROADMAP.md) — v0.4 complete, v0.5 pilot under verification
+- [Implementation Plan 0004 — Remove the original experiment and reuse its configuration](plans/0004-remove-original-experiment.md) — proposed
 - [RFC 0003 — Pull-based object replication](rfcs/0003-pull-based-object-replication.md) — accepted
 - [Tech Spec 0003 — Pull-based object replication](tech-specs/0003-pull-based-object-replication.md)
 - [Implementation Plan 0003 — Pull-based object replication](plans/0003-pull-based-object-replication.md)
