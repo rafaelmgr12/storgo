@@ -40,7 +40,6 @@ func TestSourceOptions(t *testing.T) {
 		{"bad page", `{"type":"catalog_page"}`, "protocol"},
 		{"other source", `{"type":"catalog_page","node_id":"other","ids":[],"next_cursor":null}`, "identity"},
 	} {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			l, err := p2p.Listen("127.0.0.1:0", func(context.Context, []byte) ([]byte, error) {
 				return []byte(tc.reply), nil

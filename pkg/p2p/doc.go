@@ -8,7 +8,7 @@
 //
 // # Try the echo
 //
-// From the Storgo repository root, run the loopback example with Go 1.21.5
+// From the Storgo repository root, run the loopback example with Go 1.26
 // or later. It prints "hello" and exits. It needs no daemon or data directory.
 //
 //	go run ./examples/peer-echo
