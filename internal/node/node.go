@@ -12,6 +12,7 @@ import (
 
 	"github.com/rafaelmgr12/storgo/internal/catalog"
 	"github.com/rafaelmgr12/storgo/internal/node/peer"
+	"github.com/rafaelmgr12/storgo/internal/node/pull"
 	"github.com/rafaelmgr12/storgo/internal/peerconn"
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
@@ -51,7 +52,7 @@ func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node
 	if err != nil {
 		return nil, err
 	}
-	if err := opts.validateSource(id); err != nil {
+	if err := pull.Validate(opts.PullFrom, opts.PullID, id); err != nil {
 		return nil, err
 	}
 	n := &Node{
@@ -84,6 +85,17 @@ func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node
 		n.startPull(ctx, opts)
 	}
 	return n, nil
+}
+
+func (n *Node) startPull(parent context.Context, opts Options) {
+	ctx, cancel := context.WithCancel(parent)
+	n.cancelPull = cancel
+	m := pull.New(opts.PullFrom, opts.PullID, n.transfers(), n.store, opts.Logger)
+	n.pullDone = make(chan struct{})
+	go func() {
+		defer close(n.pullDone)
+		m.Run(ctx)
+	}()
 }
 
 func (n *Node) Addr() string { return n.listener.Addr() }

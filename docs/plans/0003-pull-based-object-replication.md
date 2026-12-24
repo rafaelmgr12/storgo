@@ -185,12 +185,16 @@ git worktree add --detach "$root/base" 976451195437cc8dfcdb605ab5a66da757ec39dc
 (cd "$root/base" && go build -o "$root/old" ./cmd/storgod)
 CGO_ENABLED=0 go build -o "$root/new" ./cmd/storgod
 STORGO_BASELINE_BIN="$root/old" STORGO_CANDIDATE_BIN="$root/new" \
-  go test -count=1 -v ./cmd/storgod -run '^Test(Binary|Pull)Compatibility$'
+  go test -count=1 -v ./cmd/storgod -run '^Test(Binary|Pull)Compatibility$' -skip '^TestPullCompatibility$/^published$'
 STORGO_PEER_BIN="$root/old" go test -count=1 -v ./cmd/storgod -run '^TestPeerIDCompatibility$'
 (cd "$root/base" && STORGO_PEER_BIN="$root/new" \
   go test -count=1 -v ./cmd/storgod -run '^TestPeerIDCompatibility$')
 git worktree remove "$root/base"
 ```
+
+The historical baseline predates catalog publishing. The command excludes
+only the new published-catalog cases. When comparing two versions that
+support publication, omit the `-skip` flag to exercise pulls in both directions.
 
 Inspect all eight [transfer cases](../../cmd/storgod/compatibility_test.go)
 and both [identity directions](../../cmd/storgod/peerid_compatibility_test.go)
