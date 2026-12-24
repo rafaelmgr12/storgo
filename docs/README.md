@@ -39,5 +39,6 @@ for the command list.
 - [Verified transfer validation and benchmarks](benchmarks/0001-verified-object-transfers.md)
 - [Contribution guidelines](CONTRIBUTING.md)
 - [Go style and testing](go-style.md)
+- [Coding agent guide](../AGENTS.md) — project rules and skills for AI coding agents
 - [Original technical assessment brief](technical-assessment.md)
 - [Archived feature ideas](legacy-roadmap.md)
