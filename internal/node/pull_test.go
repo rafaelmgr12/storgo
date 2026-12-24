@@ -34,6 +34,27 @@ func TestSourceOptions(t *testing.T) {
 			t.Fatal(tc)
 		}
 	}
+
+	for _, tc := range []struct{ name, reply, first string }{
+		{"disabled", `{"type":"error","error":"catalog unavailable"}`, "protocol"},
+		{"bad page", `{"type":"catalog_page"}`, "protocol"},
+		{"other source", `{"type":"catalog_page","node_id":"other","ids":[],"next_cursor":null}`, "identity"},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			l, err := p2p.Listen("127.0.0.1:0", func(context.Context, []byte) ([]byte, error) {
+				return []byte(tc.reply), nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.Close()
+			_, stats, first := pullOnceWithError(t, t.TempDir(), l.Addr(), valid)
+			if stats.Outcome != "unavailable" || stats.Pages != 0 || stats.Received != 0 || first != tc.first {
+				t.Fatalf("cycle=%+v first=%q", stats, first)
+			}
+		})
+	}
 }
 
 func TestPullCancellationInterruptsSocket(t *testing.T) {
@@ -119,12 +140,21 @@ type cycleStats struct {
 
 func pullOnce(t testing.TB, root, addr, id string) (*Node, cycleStats) {
 	t.Helper()
+	n, stats, _ := pullOnceWithError(t, root, addr, id)
+	return n, stats
+}
+
+func pullOnceWithError(t testing.TB, root, addr, id string) (*Node, cycleStats, string) {
+	t.Helper()
 	log := make(cycleLog, 2)
 	n, err := NewWithOptions(context.Background(), root, "127.0.0.1:0", Options{PullFrom: addr, PullID: id, Logger: slog.New(slog.NewJSONHandler(log, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var s cycleStats
+	var s struct {
+		cycleStats
+		First string `json:"first_error"`
+	}
 	select {
 	case raw := <-log:
 		if err := json.Unmarshal(raw, &s); err != nil {
@@ -146,7 +176,7 @@ func pullOnce(t testing.TB, root, addr, id string) (*Node, cycleStats) {
 	if err := n.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return n, s
+	return n, s.cycleStats, s.First
 }
 
 func TestPullAfterOutage(t *testing.T) {

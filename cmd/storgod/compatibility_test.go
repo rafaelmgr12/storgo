@@ -183,39 +183,10 @@ func TestPullCompatibility(t *testing.T) {
 	for name, binary := range map[string]string{"legacy": base, "disabled": candidate} {
 		t.Run(name, func(t *testing.T) {
 			a := startBinary(t, binary, t.TempDir())
-			path := filepath.Join(t.TempDir(), "cycles")
-			logs, err := os.Create(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { logs.Close() })
 			root := t.TempDir()
-			b := startWithOptions(t, candidate, root, logs, "-pull-from", a.peer, "-pull-id", a.id)
-			deadline := time.Now().Add(5 * time.Second)
-			for {
-				raw, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var cycle struct {
-					Msg, Outcome    string
-					Pages, Received int
-				}
-				for _, line := range bytes.Split(raw, []byte("\n")) {
-					if json.Unmarshal(line, &cycle) == nil && cycle.Msg == "pull_cycle" {
-						break
-					}
-				}
-				if cycle.Msg == "pull_cycle" {
-					if cycle.Outcome != "unavailable" || cycle.Pages != 0 || cycle.Received != 0 {
-						t.Fatal(cycle)
-					}
-					break
-				}
-				if time.Now().After(deadline) {
-					t.Fatalf("missing cycle: %s", raw)
-				}
-				time.Sleep(10 * time.Millisecond)
+			b, cycle := startPullBinary(t, candidate, root, a)
+			if cycle.Outcome != "unavailable" || cycle.Pages != 0 || cycle.Received != 0 {
+				t.Fatal(cycle)
 			}
 			b.request(t, "GET", "/ready", nil, 200)
 			for _, op := range []string{"replicate", "fetch", "reconcile"} {
@@ -249,5 +220,71 @@ func TestPullCompatibility(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	// Both versions must support publishing for these cross-version cases.
+	t.Run("published", func(t *testing.T) {
+		for _, tc := range []struct{ name, source, destination string }{
+			{"baseline-to-candidate", base, candidate},
+			{"candidate-to-baseline", candidate, base},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				a := startWithOptions(t, tc.source, t.TempDir(), io.Discard, "-publish-catalog")
+				data := []byte(t.Name() + "\x00\xff")
+				id := fmt.Sprintf("%x", sha256.Sum256(data))
+				a.request(t, "POST", "/objects", data, 201)
+				a.request(t, "PUT", "/catalog/"+id, nil, 200)
+				private := []byte("unselected")
+				a.request(t, "POST", "/objects", private, 201)
+				root := t.TempDir()
+				b, cycle := startPullBinary(t, tc.destination, root, a)
+				if cycle.Outcome != "complete" || cycle.Pages != 1 || cycle.Advertised != 1 || cycle.Received != 1 || cycle.Failed != 0 {
+					t.Fatal(cycle)
+				}
+				if got := b.request(t, "GET", "/objects/"+id, nil, 200); !bytes.Equal(got, data) {
+					t.Fatal("pull changed object bytes")
+				}
+				b.request(t, "GET", fmt.Sprintf("/objects/%x", sha256.Sum256(private)), nil, 404)
+				b.stop(t)
+				_, next := startPullBinary(t, tc.destination, root, a)
+				if next.Outcome != "complete" || next.Present != 1 || next.Received != 0 || next.Failed != 0 {
+					t.Fatal(next)
+				}
+			})
+		}
+	})
+}
+
+type binaryCycle struct {
+	Msg, Outcome                                 string
+	Pages, Advertised, Present, Received, Failed int
+}
+
+// Wait for the first cycle, which may finish before HTTP is ready.
+func startPullBinary(t *testing.T, bin, root string, source *binaryNode) (*binaryNode, binaryCycle) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "cycles")
+	logs, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { logs.Close() })
+	n := startWithOptions(t, bin, root, logs, "-pull-from", source.peer, "-pull-id", source.id)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range bytes.Split(raw, []byte("\n")) {
+			var cycle binaryCycle
+			if json.Unmarshal(line, &cycle) == nil && cycle.Msg == "pull_cycle" {
+				return n, cycle
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("missing cycle: %s", raw)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

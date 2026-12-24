@@ -1,8 +1,10 @@
-package node
+// Package pull adapts the peer protocol and local store to the replication manager.
+package pull
 
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"strconv"
 
@@ -12,21 +14,29 @@ import (
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
 
+// New wires a validated source and local presence checks into the scheduler.
+// The node owns the context and goroutine that run the manager.
+func New(addr, expected string, remote peer.Peer, objects *store.ObjectStore, logger *slog.Logger) *replication.Manager {
+	src := pullSource{addr: addr, expected: expected, transfer: remote}
+	return replication.New(src, presence{store: objects}, logger)
+}
+
 type pullSource struct {
 	addr, expected string
 	transfer       peer.Peer
 }
 
-func (o Options) validateSource(local string) error {
-	if o.PullFrom == "" && o.PullID == "" {
+// Validate accepts a disabled source or a complete, non-local source pair.
+func Validate(addr, expected, local string) error {
+	if addr == "" && expected == "" {
 		return nil
 	}
-	host, port, err := net.SplitHostPort(o.PullFrom)
+	host, port, err := net.SplitHostPort(addr)
 	number, portErr := strconv.ParseUint(port, 10, 16)
-	if err != nil || host == "" || portErr != nil || number == 0 || !store.ValidObjectID(o.PullID) {
+	if err != nil || host == "" || portErr != nil || number == 0 || !store.ValidObjectID(expected) {
 		return errors.New("pull requires a host:port and 64-character lowercase hex source ID")
 	}
-	if o.PullID == local {
+	if expected == local {
 		return errors.New("cannot pull from the local node")
 	}
 	return nil
@@ -63,16 +73,4 @@ func (p presence) Has(id string) (bool, error) {
 		return false, err
 	}
 	return true, r.Close()
-}
-
-func (n *Node) startPull(parent context.Context, opts Options) {
-	ctx, cancel := context.WithCancel(parent)
-	n.cancelPull = cancel
-	s := pullSource{addr: opts.PullFrom, expected: opts.PullID, transfer: n.transfers()}
-	m := replication.New(s, presence{n.store}, opts.Logger)
-	n.pullDone = make(chan struct{})
-	go func() {
-		defer close(n.pullDone)
-		m.Run(ctx)
-	}()
 }
