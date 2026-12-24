@@ -24,7 +24,7 @@ func TestPathTransformFunc(t *testing.T) {
 }
 
 func TestStore(t *testing.T) {
-	s := newStore()
+	s := newStore(t)
 	id := cryptoutil.GenerateID()
 	defer teardown(t, s)
 
@@ -60,8 +60,10 @@ func TestStore(t *testing.T) {
 	}
 }
 
-func newStore() *Store {
+func newStore(t *testing.T) *Store {
+	t.Helper()
 	opts := StoreOpts{
+		Root:              t.TempDir(),
 		PathTransformFunc: CASPathTransformFunc,
 	}
 	return NewStore(opts)

@@ -9,8 +9,8 @@ import (
 
 	"github.com/rafaelmgr12/storgo/config"
 	"github.com/rafaelmgr12/storgo/internal/cryptoutil"
+	"github.com/rafaelmgr12/storgo/internal/legacy/store"
 	"github.com/rafaelmgr12/storgo/internal/server"
-	"github.com/rafaelmgr12/storgo/internal/store"
 	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
 
