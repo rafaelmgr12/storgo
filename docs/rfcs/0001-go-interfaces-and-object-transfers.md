@@ -218,8 +218,8 @@ despite sharing the `store` and `p2p` packages.
 | --- | --- |
 | Active entry point | [`cmd/storgod`](https://github.com/rafaelmgr12/storgo/blob/200bac7ae3110879abc18557318107d07600840a/cmd/storgod/main.go#L48) wires flags, environment, node, HTTP middleware and shutdown. [CLI tests](../../cmd/storgod/main_test.go) use a real HTTP server. [Docker](../../Dockerfile) builds this command. |
 | HTTP | [Handlers](../../internal/httpapi/handler.go) translate store errors and forward request contexts. [Endpoint tests](../../internal/httpapi/handler_test.go) start two nodes. [Observability tests](../../internal/httpapi/observability_test.go) check route labels and readiness. |
-| Node | [Identity](../../internal/node/identity.go), [control messages](../../internal/node/protocol.go), [connections](../../internal/node/node.go) and explicit reconciliation are distinct concerns. [Node tests](../../internal/node/node_test.go) cover truncation, a wrong hash, cancellation and graceful restart. The wrong-hash test checks only the advertised ID. |
-| Store | [Object tests](../../internal/store/object_store_test.go) exercise concurrent publication, reader and directory failures, cleanup and corruption. The legacy [`Store`](../../internal/store/store.go) addresses keys and exposes an `io.Reader` through `Read`, hiding close ownership. It has different semantics from `ObjectStore`. |
+| Node | [Identity](../../internal/node/identity.go), [control messages](../../internal/node/peer/protocol.go), [connections](../../internal/node/node.go) and explicit reconciliation are distinct concerns. [Transfer tests](../../internal/node/transfer_test.go), [cancellation tests](../../internal/node/hello_test.go) and [node tests](../../internal/node/node_test.go) cover truncation, a wrong hash, cancellation and graceful restart. The wrong-hash test checks only the advertised ID. |
+| Store | [Object tests](../../internal/store/object_store_test.go) exercise concurrent publication, reader and directory failures, cleanup and corruption. The legacy [`Store`](../../internal/legacy/store/store.go) addresses keys and exposes an `io.Reader` through `Read`, hiding close ownership. It has different semantics from `ObjectStore`. |
 | Shared P2P package | Active nodes call [frame functions](../../pkg/p2p/frame.go). [Fragmentation tests](../../pkg/p2p/frame_test.go) already demonstrate the value of standard I/O interfaces. [`Peer`, `Transport`](../../pkg/p2p/transport.go) and [`Decoder`](../../pkg/p2p/encoding.go) support the experimental [TCP transport](../../pkg/p2p/tcp_transport.go). |
 | Experimental command | [`cmd/storgo`](../../cmd/storgo/main.go) wires [Viper configuration](../../config/config.go), [`FileServer`](../../internal/server/server.go) and [stream helpers](../../internal/cryptoutil/cripto.go). The [Makefile](../../Makefile) retains this path under `make run`. Keep its CLI and data separate. |
 
@@ -240,8 +240,8 @@ follow-up and do not expand this RFC's implementation scope.
   [the sample](../../config.yaml) uses `ports`. The example values match the
   defaults. This can hide the mismatch during manual testing.
 - [The legacy TCP test](../../pkg/p2p/tcp_transport_test.go) binds a fixed
-  port and omits listener cleanup. [The legacy store test](../../internal/store/store_test.go)
-  clears the default relative root. Prefer ephemeral listeners and
+  port and omits listener cleanup. At the reviewed revision, the [legacy store test](../../internal/legacy/store/store_test.go)
+  cleared the default relative root. Prefer ephemeral listeners and
   `t.TempDir()` when revisiting those tests.
 
 ### Verification performed

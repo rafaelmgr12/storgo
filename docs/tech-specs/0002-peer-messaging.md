@@ -70,7 +70,8 @@ the remote outcome unknown.
 | --- | --- |
 | `internal/peerconn` | Bind, accept, admit, dial, apply deadlines, interrupt I/O and close TCP connections. Import only the standard library. |
 | `pkg/p2p` | Adapt a borrowed stream to one v1 request and reply. Keep legacy `Transport`, `Peer` and decoder exports available to `cmd/storgo`. |
-| `internal/node` | Encode and validate Storgo JSON, dispatch inbound operations, stream objects, maintain identity, readiness, reconciliation and counters. |
+| `internal/node` | Maintain identity, readiness, reconciliation and counters. |
+| `internal/node/peer` | Encode and validate Storgo JSON, dispatch inbound operations and stream objects. |
 
 The internal package lends an `io.ReadWriter` to a synchronous callback
 for one operation. The callback must neither retain nor close the stream.
@@ -120,13 +121,13 @@ uses the same listener for hello, push and fetch.
 ## 4. Storgo integration
 
 Bind one listener per node. Reuse the internal inbound owner with
-[`transfer.serve`](../../internal/node/transfer.go) as the protocol dispatcher.
+[`Peer.Serve`](../../internal/node/peer/transfer.go) as the protocol dispatcher.
 Keep `Node.Ready` sensitive to listener termination and directory availability.
 Initialize the node's identity and store before dispatch can begin.
 
 | Path | Migration and invariant |
 | --- | --- |
-| [`Node.PeerID`](../../internal/node/protocol.go) | Marshal `{"type":"hello","node_id":"…"}`, use `p2p.Call` and require a JSON `ok` with a nonempty `node_id`. Keep accepting existing hello clients that omit their ID. Dial, write and read share one deadline. |
+| [`Node.PeerID`](../../internal/node/node.go) | Marshal `{"type":"hello","node_id":"…"}`, use `p2p.Call` and require a JSON `ok` with a nonempty `node_id`. Keep accepting existing hello clients that omit their ID. Dial, write and read share one deadline. |
 | Push and fetch | Use the internal connection callback. Preserve the existing 30-second dial limit and separate 30-second I/O deadline after connection, shortened by the caller. Keep one control frame followed by exactly N raw body bytes when required. |
 | Integrity and metrics | Preserve the [64 MiB object limit and verified publication](0001-verified-object-transfers.md), matching push acknowledgement and [one count per completed push](../v0.4-observability.md#replication-outcomes). A hello or a generic call never increments those counters. |
 

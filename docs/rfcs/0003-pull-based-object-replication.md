@@ -224,7 +224,7 @@ cycle. Inserts at or behind it are visible on the next full scan if still
 shared. Removing an entry between requests never deletes a local copy.
 The catalog omits names, paths and addresses of other devices.
 
-**Trust boundary.** The [current protocol](../../internal/node/protocol.go)
+**Trust boundary.** The [current protocol](../../internal/node/peer/protocol.go)
 lacks peer authentication and TLS. Any client that can reach the catalog
 operation can see the published selection. Filtering the catalog also leaves
 manual `get` requests for known IDs available. Use test data on a trusted
@@ -245,7 +245,7 @@ each call.
    B closes the reader and skips the transfer. Only an explicit object
    absence permits a fetch. Read and permission errors count as local failures.
 3. B fetches missing objects sequentially through the existing
-   [fetch path](../../internal/node/transfer.go). Each call opens a new
+   [fetch path](../../internal/node/peer/transfer.go). Each call opens a new
    connection, so the automatic path must also check the node ID in the
    object response before accepting the bytes. The current path already
    checks the object ID and verifies length and content using `PutVerified`.

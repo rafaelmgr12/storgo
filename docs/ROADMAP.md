@@ -62,12 +62,12 @@ The service does not automatically replace corrupt replicas.
 
 ### v0.4 completion checks
 
-- [x] **Retry a truncated transfer.** [TestFetchRejectsTruncatedObject](../internal/node/node_test.go)
+- [x] **Retry a truncated transfer.** [TestFetchRejectsTruncatedObject](../internal/node/transfer_test.go)
   checks that neither the requested ID nor the truncated payload ID appears.
   A second fetch reconnects and verifies the final digest.
 - [x] **Simulate a failed disk write.** [TestVerifiedDiskWriteFailure](../internal/store/write_failure_test.go)
   limits file size in an isolated child on macOS and Linux. It checks that no
-  object or staging file remains. [Concurrent publication tests](../internal/store/put_verified_test.go)
+  object or staging file remains. [Concurrent publication tests](../internal/store/verified_test.go)
   also check that a reader cannot see a partial object.
 - [x] **Restart an abruptly terminated node.** [TestAcknowledgedReplicaSurvivesKill](../internal/node/restart_test.go)
   kills the receiver after a matching push acknowledgement. Reopening its

@@ -51,14 +51,14 @@ The timing ranges overlap. Repeat B1 after the public API integration.
 ## Step 3 results
 
 The [listener](../../internal/peerconn/listener.go) now owns inbound TCP.
-The [admission](../../internal/peerconn/admission_test.go) and
-[shutdown](../../internal/peerconn/shutdown_test.go) tests passed 100 runs
+The [admission](../../internal/peerconn/listener_test.go) and
+[shutdown](../../internal/peerconn/listener_test.go) tests passed 100 runs
 under the race detector. L1 and L2 also cover a failed deadline setup and
 an accepted connection returned after shutdown. In a separate loopback
 check against `storgod`, the 33rd connection received EOF. A hello succeeded
 after one slot was released. Shutdown closed all 31 remaining sockets.
 
-The [node tests](../../internal/node/lifecycle_test.go) verify that a
+The [node tests](../../internal/node/node_test.go) verify that a
 malformed frame leaves the listener usable, a missing directory fails
 readiness and an interrupted push leaves no staged object. Against the
 step 2 baseline (`88ba472`), both directions of `PeerID` returned the
@@ -98,7 +98,7 @@ The [public listener](../../pkg/p2p/listener.go) uses the existing TCP
 owner and v1 frame codec. M2 passed 100 runs under the race detector.
 The [binding and echo tests](../../pkg/p2p/listener_test.go) cover nil
 handlers, occupied ports and empty through maximum messages. The
-[wire and shutdown tests](../../pkg/p2p/listener_lifecycle_test.go) check
+[wire and shutdown tests](../../pkg/p2p/listener_test.go) check
 independent calls, cancellation and silent closure on malformed requests,
 oversized replies and private handler errors.
 
@@ -126,11 +126,11 @@ cp pkg/p2p/example_test.go "$work/"
 
 ## Step 6 results
 
-[Node.PeerID](../../internal/node/protocol.go) sends the JSON hello through
+[Node.PeerID](../../internal/node/node.go) sends the JSON hello through
 `p2p.Call` and validates the reply with the same JSON decoder used for
 streaming operations. The existing node port still handles inbound hello,
 push and fetch. The [v1 tests](../../internal/node/hello_test.go) and
-[public listener checks](../../internal/node/hello_integration_test.go)
+[public listener checks](../../internal/node/hello_test.go)
 passed 100 runs under the race detector before and after migration.
 They cover sender IDs, invalid replies, lost replies and replication counts.
 

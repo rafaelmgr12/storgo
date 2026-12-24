@@ -31,7 +31,8 @@ chunking, alternate backends and legacy data migration remain out of scope.
 
 ## 2. Package boundaries and Go contracts
 
-Define this private interface in `internal/node`, next to the transfer helpers.
+The original design below placed this interface in `internal/node`. Its
+current implementation is [peer.Store](../../internal/node/peer/transfer.go).
 The compile-time check belongs in the consuming package.
 
 ```go
@@ -165,7 +166,7 @@ Callers must use the frame type and matching ID to decide success.
 ## 4. Protocol and failure handling
 
 Preserve [version 1 framing](../../pkg/p2p/frame.go) and the existing
-[JSON messages](../../internal/node/protocol.go). A control frame contains
+[JSON messages](../../internal/node/peer/protocol.go). A control frame contains
 a version byte, a four-byte big-endian payload length and at most 1 MiB of
 JSON. Raw body bytes follow the frame. A missing JSON `size` decodes to
 zero under the existing `omitempty` convention. Empty objects still require
