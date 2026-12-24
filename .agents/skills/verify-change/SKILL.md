@@ -12,7 +12,8 @@ description: Choose and run the right checks for a Storgo change. Use after edit
 
    | Changed | Run |
    | --- | --- |
-   | Any Go file | `gofmt -l .` (must print nothing), then `make check` |
+   | Any Go file | `gofmt -l .` (must print nothing), `make lint`, then `make check` |
+   | `go.mod`, `go.sum` or the Go version | `make vuln` |
    | `internal/catalog` SQL or `sqlc.yaml` | `make sqlc-check` |
    | Replication, Compose, Dockerfile or `scripts/docker-*` | `make docker-e2e` and `make docker-e2e-replication` |
    | `internal/node/peer`, `internal/peerconn` or `pkg/p2p` | The binary compatibility test below |

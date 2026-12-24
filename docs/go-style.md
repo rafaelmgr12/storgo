@@ -4,7 +4,8 @@ These rules apply to new and changed Go code. They combine the conventions of
 this codebase with the [references](#references) below. When a reference and
 this guide differ, follow this guide.
 
-Format with `gofmt` and pass `go vet`. Older files may not follow every rule.
+Format with `gofmt` and pass `go vet` and `make lint`. CI enforces the
+[lint rules](../.golangci.yml), which skip the original experiment. Older files may not follow every rule.
 Fix them when you change that code for another reason, not in unrelated PRs.
 
 ## Design
@@ -117,8 +118,9 @@ code that the tests execute, so cover concurrent paths.
 ## Dependencies and security
 
 - Review what changed before updating a dependency. Keep updates in their own PR.
-- Run [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck) after
-  a dependency or Go version change, if you have it installed.
+- Run `make vuln` after a dependency or Go version change. CI runs it on every
+  PR, so a newly published vulnerability can fail an unrelated change. Fix it in
+  a separate PR.
 
 ## References
 

@@ -63,6 +63,8 @@ assume the [default environment](v0.3.md#configuration). Make variables
 | `make run` | Run the legacy experiment in `cmd/storgo`. |
 | `make fmt` | Format Go source files in place. |
 | `make vet` | Run Go static checks. |
+| `make lint` | Run golangci-lint. Install the version named in the Makefile first. |
+| `make vuln` | Check for known vulnerabilities in code the project calls. Needs internet access. |
 | `make test`, `make race` | Run the suite normally or with race detection. |
 | `make check` | Run vet, both test modes and the build. |
 | `make coverage` | Print function coverage and save `coverage.out`. |

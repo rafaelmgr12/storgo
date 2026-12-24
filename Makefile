@@ -7,11 +7,14 @@ P2P ?= $(or $(STORGO_P2P_ADDR),127.0.0.1:7000)
 BENCHTIME ?= 1s
 SQLC ?= sqlc
 SQLC_VERSION := v1.31.1
+GOLANGCI_LINT ?= golangci-lint
+GOLANGCI_LINT_VERSION := 2.16.0
+GOVULNCHECK_VERSION := v1.11.0
 export API DATA HTTP P2P FILE ID PEER BODY
 
 .PHONY: help deps build daemon run serve put get replicate fetch reconcile health ready metrics
 .PHONY: sqlc-version sqlc-generate sqlc-check
-.PHONY: fmt vet test race check coverage bench bench-store bench-node agents-check clean
+.PHONY: fmt vet lint vuln test race check coverage bench bench-store bench-node agents-check clean
 .PHONY: docker-build docker-e2e docker-e2e-replication up up-replication down logs ps
 
 help: ## List commands
@@ -67,6 +70,13 @@ fmt: ## Format Go sources in place
 
 vet: ## Run static checks
 	go vet ./...
+
+lint: ## Run golangci-lint with the version used in CI
+	@$(GOLANGCI_LINT) version | grep -qF "version $(GOLANGCI_LINT_VERSION) " || { echo "Install golangci-lint v$(GOLANGCI_LINT_VERSION)" >&2; exit 1; }
+	$(GOLANGCI_LINT) run ./...
+
+vuln: ## Report known vulnerabilities that the code can reach
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 test: ## Run all tests
 	go test -v ./...
