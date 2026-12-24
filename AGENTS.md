@@ -25,7 +25,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | `internal/node/pull` | Adapter between the peer protocol and the manager |
 | `internal/replication` | Scan scheduling through `Source` and `Local` |
 | `internal/catalog` | Shared selections, SQL and migrations |
-| `internal/config` | Settings file loading. `storgod` does not use it yet |
+| `internal/config` | Settings of `storgod serve` from flags, environment and file |
 | `internal/store` | Object integrity and publication on disk |
 | `internal/peerconn` | TCP connection lifetimes, deadlines and limits |
 | `internal/httpapi` | HTTP routes, logs and metrics |
