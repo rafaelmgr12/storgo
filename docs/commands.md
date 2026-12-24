@@ -59,8 +59,7 @@ assume the [default environment](v0.3.md#configuration). Make variables
 | --- | --- |
 | `make deps` | Download dependencies. |
 | `make daemon` | Build `bin/storgod` for serving and client operations. |
-| `make build` | Build both binaries. |
-| `make run` | Run the legacy experiment in `cmd/storgo`. |
+| `make build` | Same as `make daemon`. |
 | `make fmt` | Format Go source files in place. |
 | `make vet` | Run Go static checks. |
 | `make lint` | Run golangci-lint. Install the version named in the Makefile first. |
@@ -70,7 +69,7 @@ assume the [default environment](v0.3.md#configuration). Make variables
 | `make coverage` | Print function coverage and save `coverage.out`. |
 | `make bench` | Run both benchmark suites with memory statistics. |
 | `make bench-store`, `make bench-node` | Measure storage or reconciliation. Use `BENCHTIME=1x` for a smoke test. |
-| `make clean` | Remove the two binaries and coverage report. Node data stays on disk. |
+| `make clean` | Remove the binary and coverage report. Node data stays on disk. |
 
 ## Catalog migrations and sqlc
 

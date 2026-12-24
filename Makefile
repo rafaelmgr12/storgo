@@ -12,7 +12,7 @@ GOLANGCI_LINT_VERSION := 2.16.0
 GOVULNCHECK_VERSION := v1.11.0
 export API DATA HTTP P2P FILE ID PEER BODY
 
-.PHONY: help deps build daemon run serve put get replicate fetch reconcile health ready metrics
+.PHONY: help deps build daemon serve put get replicate fetch reconcile health ready metrics
 .PHONY: sqlc-version sqlc-generate sqlc-check
 .PHONY: fmt vet lint vuln test race check coverage bench bench-store bench-node agents-check clean
 .PHONY: docker-build docker-e2e docker-e2e-replication up up-replication down logs ps
@@ -23,14 +23,10 @@ help: ## List commands
 deps: ## Download Go modules
 	go mod download
 
-build: daemon ## Build both binaries in bin/
-	@go build -o bin/storgo ./cmd/storgo
+build: daemon ## Build bin/storgod
 
 daemon: ## Build the node and CLI
 	@go build -o bin/storgod ./cmd/storgod
-
-run: build ## Run the original experimental program
-	@./bin/storgo
 
 serve: daemon ## Start a node (DATA, HTTP, P2P)
 	@./bin/storgod serve -data "$$DATA" -http "$$HTTP" -p2p "$$P2P"
@@ -127,5 +123,5 @@ logs: ## Follow Compose logs
 ps: ## Show Compose status
 	docker compose ps
 
-clean: ## Remove built binaries and coverage report only
-	rm -f bin/storgo bin/storgod coverage.out
+clean: ## Remove the built binary and coverage report only
+	rm -f bin/storgod coverage.out

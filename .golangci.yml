@@ -33,13 +33,6 @@ linters:
     generated: strict
     presets:
       - std-error-handling
-    paths:
-      # The original experiment is no longer extended.
-      - ^cmd/storgo/
-      - ^config/
-      - ^internal/cryptoutil/
-      - ^internal/legacy/
-      - ^internal/server/
     rules:
       # Tests may ignore setup errors and compare exact error values.
       - path: _test\.go$
