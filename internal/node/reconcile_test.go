@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReconcileContinuesAfterPeerFailure(t *testing.T) {
@@ -155,5 +156,52 @@ func TestReplicationStats(t *testing.T) {
 	}
 	if got := sender.ReplicationStats(); got != want {
 		t.Fatalf("skipped peers or fetch changed counters: %+v", got)
+	}
+}
+
+func TestReconcileAttemptsEachAddressOnce(t *testing.T) {
+	a, b := testNode(t), testNode(t)
+	id, err := a.Put(strings.NewReader("replica"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	attempts := make(chan int, 1)
+	go func() {
+		count := 0
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				attempts <- count
+				return
+			}
+			count++
+			c.SetDeadline(time.Now().Add(5 * time.Second))
+			b.transfers().Serve(context.Background(), c)
+			c.Close()
+		}
+	}()
+	addr := l.Addr().String()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err = a.Reconcile(ctx, id, []string{"invalid", addr, addr})
+	if err == nil || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected partial failure: %v", err)
+	}
+	l.Close()
+	select {
+	case n := <-attempts:
+		if n != 1 {
+			t.Fatalf("got %d attempts", n)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := b.store.Verify(id); err != nil {
+		t.Fatal(err)
 	}
 }

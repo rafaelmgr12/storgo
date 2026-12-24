@@ -14,7 +14,6 @@ import (
 
 	"github.com/rafaelmgr12/storgo/internal/peerconn"
 	"github.com/rafaelmgr12/storgo/internal/store"
-	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
 
 // Count actual peer requests, independent of deduplication and cycle logs.
@@ -28,11 +27,7 @@ func (o *pullObserver) listen(t testing.TB, n *Node) string {
 	t.Helper()
 	tr := n.transfers()
 	listener, err := peerconn.Listen("127.0.0.1:0", func(ctx context.Context, rw io.ReadWriter) {
-		raw, err := p2p.ReadFrame(rw)
-		if err != nil {
-			return
-		}
-		req, err := decodeMessage(raw)
+		req, stream, err := inspectRequest(rw)
 		if err != nil {
 			return
 		}
@@ -41,15 +36,14 @@ func (o *pullObserver) listen(t testing.TB, n *Node) string {
 			if o.pages.Add(1) == o.dropPage {
 				return
 			}
-			tr.serveCatalog(ctx, rw, raw)
 		case "get":
 			if o.gets.Add(1) == o.truncate {
 				_ = writeMessage(rw, message{Type: "object", NodeID: n.ID, ID: req.ID, Size: 8})
 				_, _ = io.WriteString(rw, "half")
 				return
 			}
-			_ = tr.sendObject(rw, req.ID)
 		}
+		tr.Serve(ctx, stream)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -208,14 +202,14 @@ func TestPullConcurrentPut(t *testing.T) {
 	id := selectObject(t, a, "same bytes")
 	requested, resume := make(chan struct{}), make(chan struct{})
 	ln, err := peerconn.Listen("127.0.0.1:0", func(ctx context.Context, rw io.ReadWriter) {
-		req, err := readMessage(rw)
+		req, stream, err := inspectRequest(rw)
 		if err != nil || req.Type != "get" || req.ID != id {
 			return
 		}
 		close(requested)
 		select {
 		case <-resume:
-			_ = a.transfers().sendObject(rw, id)
+			a.transfers().Serve(ctx, stream)
 		case <-ctx.Done():
 		}
 	})
@@ -224,7 +218,7 @@ func TestPullConcurrentPut(t *testing.T) {
 	}
 	defer ln.Close()
 	result := make(chan error, 1)
-	go func() { result <- b.transfers().fetchFrom(context.Background(), ln.Addr(), id, a.ID) }()
+	go func() { result <- b.transfers().FetchFrom(context.Background(), ln.Addr(), id, a.ID) }()
 	select {
 	case <-requested:
 	case err := <-result:

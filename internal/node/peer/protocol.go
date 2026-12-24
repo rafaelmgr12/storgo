@@ -1,4 +1,5 @@
-package node
+// Package peer implements the object protocol over borrowed v1 streams.
+package peer
 
 import (
 	"context"
@@ -49,8 +50,8 @@ func decodeMessage(b []byte) (message, error) {
 
 // PeerID requests the ID claimed by an explicitly configured peer.
 // A successful hello does not authenticate the peer.
-func (n *Node) PeerID(ctx context.Context, addr string) (string, error) {
-	req, err := json.Marshal(message{Type: "hello", NodeID: n.ID})
+func (p Peer) PeerID(ctx context.Context, addr string) (string, error) {
+	req, err := json.Marshal(message{Type: "hello", NodeID: p.nodeID})
 	if err != nil {
 		return "", err
 	}

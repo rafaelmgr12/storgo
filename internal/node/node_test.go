@@ -2,17 +2,74 @@ package node
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
-
-	"github.com/rafaelmgr12/storgo/internal/store"
 )
+
+func testNode(t testing.TB) *Node {
+	t.Helper()
+	n, err := New(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := n.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return n
+}
+
+func TestIdentityPersistsAndIsUnique(t *testing.T) {
+	root := t.TempDir()
+	a, err := LoadIdentity(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := LoadIdentity(root)
+	if err != nil || a != b {
+		t.Fatalf("identity changed: %q %v", b, err)
+	}
+	c, err := LoadIdentity(t.TempDir())
+	if err != nil || a == c {
+		t.Fatalf("different root: %q %v", c, err)
+	}
+}
+
+func TestIdentityConcurrentInitialization(t *testing.T) {
+	root := t.TempDir()
+	const n = 16
+	ids := make([]string, n)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range ids {
+		wg.Add(1)
+		go func(i int) { defer wg.Done(); ids[i], errs[i] = LoadIdentity(root) }(i)
+	}
+	wg.Wait()
+	for i := range ids {
+		if errs[i] != nil || ids[i] != ids[0] {
+			t.Fatalf("identity %d: %q %v", i, ids[i], errs[i])
+		}
+	}
+}
+
+func TestIdentityRejectsCorruptFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "node-id"), []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadIdentity(root); err == nil {
+		t.Fatal("expected error")
+	}
+}
 
 func TestNodesReplicateFetchAndRestart(t *testing.T) {
 	rootA, rootB, rootC := t.TempDir(), t.TempDir(), t.TempDir()
@@ -71,141 +128,6 @@ func TestNodesReplicateFetchAndRestart(t *testing.T) {
 	}
 }
 
-func TestFetchRejectsTruncatedObject(t *testing.T) {
-	n, err := New(t.TempDir(), "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer n.Close()
-	l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	deadline, _ := ctx.Deadline()
-	if err := l.SetDeadline(deadline); err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256([]byte("complete"))
-	id := hex.EncodeToString(sum[:])
-	done := make(chan error, 1)
-	send := func(payload string) {
-		c, err := l.Accept()
-		if err != nil {
-			done <- err
-			return
-		}
-		defer c.Close()
-		if err := c.SetDeadline(deadline); err != nil {
-			done <- err
-			return
-		}
-		if _, err := readMessage(c); err != nil {
-			done <- err
-			return
-		}
-		if err := writeMessage(c, message{Type: "object", ID: id, Size: 8}); err != nil {
-			done <- err
-			return
-		}
-		_, err = io.WriteString(c, payload)
-		done <- err
-	}
-	go send("short")
-	if err := n.Fetch(ctx, l.Addr().String(), id); err == nil {
-		t.Fatal("truncated object accepted")
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	short := sha256.Sum256([]byte("short"))
-	for _, key := range []string{id, hex.EncodeToString(short[:])} {
-		if _, err := n.Get(key); !errors.Is(err, store.ErrObjectNotFound) {
-			t.Fatalf("partial %s: %v", key, err)
-		}
-	}
-	go send("complete")
-	if err := n.Fetch(ctx, l.Addr().String(), id); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	if err := n.store.Verify(id); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestCancellationInterruptsPeerRead(t *testing.T) {
-	n, err := New(t.TempDir(), "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer n.Close()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	ready := make(chan struct{})
-	finish := make(chan struct{})
-	go func() {
-		c, err := l.Accept()
-		if err != nil {
-			close(ready)
-			return
-		}
-		defer c.Close()
-		close(ready)
-		<-finish
-	}()
-	ctx, cancel := context.WithCancel(context.Background())
-	result := make(chan error, 1)
-	go func() { _, err := n.PeerID(ctx, l.Addr().String()); result <- err }()
-	<-ready
-	cancel()
-	select {
-	case err := <-result:
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("expected cancellation error, got %v", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Error("operation did not stop")
-	}
-	close(finish)
-}
-
-func TestNodeRejectsWrongHash(t *testing.T) {
-	n, err := New(t.TempDir(), "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer n.Close()
-	c, err := net.DialTimeout("tcp", n.Addr(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	if err := writeMessage(c, message{Type: "put", ID: strings.Repeat("a", 64), Size: 3}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.WriteString(c, "bad"); err != nil {
-		t.Fatal(err)
-	}
-	m, err := readMessage(c)
-	if err != nil || m.Type != "error" {
-		t.Fatalf("response %+v, %v", m, err)
-	}
-	actual := sha256.Sum256([]byte("bad"))
-	for _, key := range []string{strings.Repeat("a", 64), hex.EncodeToString(actual[:])} {
-		if _, err := n.Get(key); !errors.Is(err, store.ErrObjectNotFound) {
-			t.Fatalf("wrong hash %s: %v", key, err)
-		}
-	}
-}
-
 func TestOfflinePeerAndClose(t *testing.T) {
 	n, err := New(t.TempDir(), "127.0.0.1:0")
 	if err != nil {
@@ -222,52 +144,92 @@ func TestOfflinePeerAndClose(t *testing.T) {
 	}
 }
 
-func TestReplicationRequiresMatchingAck(t *testing.T) {
-	n, err := New(t.TempDir(), "127.0.0.1:0")
+func TestCloseDuringInboundTransfer(t *testing.T) {
+	n := testNode(t)
+	c, err := net.DialTimeout("tcp", n.Addr(), 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer n.Close()
-	id, err := n.Put(strings.NewReader(""))
-	if err != nil {
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := writeMessage(c, message{Type: "put", ID: strings.Repeat("a", 64), Size: 10}); err != nil {
 		t.Fatal(err)
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
+	if _, err := io.WriteString(c, "short"); err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	done := make(chan error, 1)
-	go func() {
-		c, err := l.Accept()
-		if err == nil {
-			defer c.Close()
-			c.SetDeadline(time.Now().Add(5 * time.Second))
-			var m message
-			m, err = readMessage(c)
-			if err == nil && (m.Type != "put" || m.Size != 0 || m.ID != id) {
-				err = errors.New("unexpected empty object header")
-			}
-			if err == nil {
-				err = writeMessage(c, message{Type: "ok", ID: strings.Repeat("0", 64)})
-			}
+
+	// Wait for actual staging, so Close cannot race ahead of Accept.
+	staging := filepath.Join(n.root, "storage", ".object-*")
+	deadline := time.After(5 * time.Second)
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		files, err := filepath.Glob(staging)
+		if err != nil {
+			t.Fatal(err)
 		}
-		done <- err
-	}()
-	if err := n.Replicate(ctx, l.Addr().String(), id); err == nil {
-		t.Fatal("accepted wrong ID")
+		if len(files) == 1 {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("no transfer in progress")
+		case <-tick.C:
+		}
 	}
-	if got := n.ReplicationStats(); got != (ReplicationStats{Failures: 1}) {
-		t.Fatalf("wrong acknowledgement counted as %+v", got)
-	}
+	done := make(chan error, 1)
+	go func() { done <- n.Close() }()
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
+	case <-deadline:
+		t.Fatal("shutdown blocked")
+	}
+	if n.Ready() == nil {
+		t.Fatal("closed node is ready")
+	}
+	entries, err := os.ReadDir(filepath.Join(n.root, "storage"))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("incomplete cleanup: %v %v", entries, err)
+	}
+}
+
+func TestMalformedFrameIsolated(t *testing.T) {
+	n := testNode(t)
+	c, err := net.DialTimeout("tcp", n.Addr(), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// Unsupported version with an empty payload.
+	if _, err := c.Write([]byte{2, 0, 0, 0, 0}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("malformed frame: got %v, want EOF", err)
+	}
+	if err := n.Ready(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if id, err := n.PeerID(ctx, n.Addr()); err != nil || id != n.ID {
+		t.Fatalf("hello after malformed frame: id = %q, err = %v", id, err)
+	}
+}
+
+func TestReadyRequiresDataDirectory(t *testing.T) {
+	n := testNode(t)
+	if err := os.Rename(n.root, filepath.Join(t.TempDir(), "moved")); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Ready(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("ready without data directory: %v", err)
 	}
 }

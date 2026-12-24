@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -11,7 +12,7 @@ import (
 	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
 
-// Use the public frame codec and literal JSON independently of node.message.
+// Use the public frame codec and literal JSON independently of the peer codec.
 func TestV1HelloWithoutSenderID(t *testing.T) {
 	n := testNode(t)
 	addr := n.Addr()
@@ -129,4 +130,85 @@ func BenchmarkPeerID(b *testing.B) {
 			b.Fatalf("PeerID = %q, %v", id, err)
 		}
 	}
+}
+
+func TestPeerIDWithPublicListener(t *testing.T) {
+	n := testNode(t)
+	for _, tc := range []struct {
+		name, reply, wantID string
+	}{
+		{"extended reply", `{"type":"ok","node_id":"remote","extra":true}`, "remote"},
+		{"empty ID", `{"type":"ok","node_id":""}`, ""},
+		{"missing type", `{"node_id":"remote"}`, ""},
+		{"rejection with ID", `{"type":"error","node_id":"remote"}`, ""},
+		{"lost reply", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, err := p2p.Listen("127.0.0.1:0", func(_ context.Context, payload []byte) ([]byte, error) {
+				var req map[string]string
+				if err := json.Unmarshal(payload, &req); err != nil || req["type"] != "hello" || req["node_id"] != n.ID {
+					t.Errorf("unexpected hello %q, %v", payload, err)
+				}
+				if tc.reply == "" {
+					return nil, errors.New("abort exchange")
+				}
+				return []byte(tc.reply), nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			id, err := n.PeerID(ctx, l.Addr())
+			if id != tc.wantID || (err == nil) != (tc.wantID != "") {
+				t.Fatalf("PeerID = %q, %v, want ID %q", id, err, tc.wantID)
+			}
+			if tc.reply == "" && !errors.Is(err, io.EOF) {
+				t.Fatalf("lost reply: got %v, want EOF", err)
+			}
+			if stats := n.ReplicationStats(); stats != (ReplicationStats{}) {
+				t.Fatalf("hello counted as push: %+v", stats)
+			}
+		})
+	}
+}
+
+func TestCancellationInterruptsPeerRead(t *testing.T) {
+	n, err := New(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ready := make(chan struct{})
+	finish := make(chan struct{})
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			close(ready)
+			return
+		}
+		defer c.Close()
+		close(ready)
+		<-finish
+	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() { _, err := n.PeerID(ctx, l.Addr().String()); result <- err }()
+	<-ready
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("expected cancellation error, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("operation did not stop")
+	}
+	close(finish)
 }

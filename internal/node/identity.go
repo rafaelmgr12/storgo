@@ -1,4 +1,4 @@
-// Package node contains the local identity of a storage node.
+// Package node coordinates node identity, storage, peer service and replication.
 package node
 
 import (

@@ -1,4 +1,4 @@
-package node
+package peer
 
 import (
 	"context"
@@ -11,24 +11,36 @@ import (
 	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
 
-// transferStore owns integrity and publication. The peer protocol owns framing,
+// Store owns integrity and publication. The peer protocol owns framing,
 // size limits and the lifetime of each successful open.
-type transferStore interface {
+type Store interface {
 	OpenVerified(id string) (body io.ReadCloser, size int64, err error)
 	PutVerified(id string, size int64, src io.Reader) error
 }
 
-const maxObjectSize int64 = 64 << 20
+// MaxObjectSize limits the binary body of an object transfer.
+const MaxObjectSize int64 = 64 << 20
 
-// transfer handles one peer operation using a borrowed stream.
-type transfer struct {
-	catalog *catalog.Catalog
+// CatalogReader lists the selected IDs visible to peers.
+type CatalogReader interface {
+	List(ctx context.Context, after string) (catalog.Page, error)
+}
+
+// Peer handles one peer operation using a borrowed stream.
+type Peer struct {
+	catalog CatalogReader
 	nodeID  string
-	store   transferStore
+	store   Store
 	dial    peerconn.DialFunc
 }
 
-func (t transfer) serve(ctx context.Context, c io.ReadWriter) {
+// New binds a node identity and its storage. A nil reader disables publishing.
+func New(id string, objects Store, reader CatalogReader) Peer {
+	return Peer{nodeID: id, store: objects, catalog: reader, dial: peerconn.DialTCP}
+}
+
+// Serve handles one request. The caller owns the connection.
+func (t Peer) Serve(ctx context.Context, c io.ReadWriter) {
 	raw, err := p2p.ReadFrame(c)
 	if err != nil {
 		return
@@ -52,10 +64,10 @@ func (t transfer) serve(ctx context.Context, c io.ReadWriter) {
 }
 
 func validTransferSize(size int64) bool {
-	return size >= 0 && size <= maxObjectSize
+	return size >= 0 && size <= MaxObjectSize
 }
 
-func (t transfer) open(id string) (io.ReadCloser, int64, error) {
+func (t Peer) open(id string) (io.ReadCloser, int64, error) {
 	r, size, err := t.store.OpenVerified(id)
 	if err != nil {
 		return nil, 0, err
@@ -67,7 +79,7 @@ func (t transfer) open(id string) (io.ReadCloser, int64, error) {
 	return r, size, nil
 }
 
-func (t transfer) sendObject(w io.Writer, id string) error {
+func (t Peer) sendObject(w io.Writer, id string) error {
 	r, size, err := t.open(id)
 	if err != nil {
 		_ = writeMessage(w, message{Type: "error", Error: err.Error()})
@@ -82,7 +94,8 @@ func (t transfer) sendObject(w io.Writer, id string) error {
 	return err
 }
 
-func (t transfer) replicate(ctx context.Context, addr, id string) error {
+// Replicate sends a verified object and waits for a matching acknowledgement.
+func (t Peer) Replicate(ctx context.Context, addr, id string) error {
 	r, size, err := t.open(id)
 	if err != nil {
 		return err
@@ -106,14 +119,14 @@ func (t transfer) replicate(ctx context.Context, addr, id string) error {
 	})
 }
 
-func (t transfer) receiveObject(r io.Reader, m message) error {
+func (t Peer) receiveObject(r io.Reader, m message) error {
 	if !validTransferSize(m.Size) {
 		return errors.New("invalid object size")
 	}
 	return t.store.PutVerified(m.ID, m.Size, r)
 }
 
-func (t transfer) respondToPut(c io.ReadWriter, m message) {
+func (t Peer) respondToPut(c io.ReadWriter, m message) {
 	if err := t.receiveObject(c, m); err != nil {
 		_ = writeMessage(c, message{Type: "error", Error: err.Error()})
 		return
@@ -122,13 +135,9 @@ func (t transfer) respondToPut(c io.ReadWriter, m message) {
 	_ = writeMessage(c, message{Type: "ok", NodeID: t.nodeID, ID: m.ID})
 }
 
-func (t transfer) fetch(ctx context.Context, addr, id string) error {
-	return t.fetchFrom(ctx, addr, id, "")
-}
-
-// Automatic downloads pin the expected source on each separate connection.
-// The historical manual fetch contract only requires a matching object ID.
-func (t transfer) fetchFrom(ctx context.Context, addr, id, expected string) error {
+// FetchFrom checks the source on automatic downloads. Manual fetches
+// leave expected empty and still require a matching object ID and digest.
+func (t Peer) FetchFrom(ctx context.Context, addr, id, expected string) error {
 	return peerconn.Transfer(ctx, addr, t.dial, func(c io.ReadWriter) error {
 		if err := writeMessage(c, message{Type: "get", NodeID: t.nodeID, ID: id}); err != nil {
 			return err
@@ -138,7 +147,7 @@ func (t transfer) fetchFrom(ctx context.Context, addr, id, expected string) erro
 			return err
 		}
 		if m.Type == "object" && expected != "" && m.NodeID != expected {
-			return errSourceChanged
+			return ErrSourceChanged
 		}
 		if m.Type != "object" || m.ID != id {
 			return fmt.Errorf("fetch rejected: %s", m.Error)

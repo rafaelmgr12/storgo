@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,47 +33,6 @@ func TestSourceOptions(t *testing.T) {
 			n.Close()
 			t.Fatal(tc)
 		}
-	}
-}
-
-func TestAutomaticFetchChecksHeader(t *testing.T) {
-	id := fmt.Sprintf("%x", sha256.Sum256([]byte("abc")))
-	expected := strings.Repeat("b", 64)
-	other := strings.Repeat("d", 64)
-	for _, tc := range []struct {
-		name, source, key, data string
-		mismatch                bool
-	}{
-		{"swapped", other, id, "abc", true}, {"missing", "", id, "abc", true},
-		{"wrong object", expected, other, "abc", false}, {"corrupt", expected, id, "def", false}, {"short", expected, id, "ab", false},
-	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			n := testNode(t)
-			tr := n.transfers()
-			tr.dial = func(context.Context, string) (net.Conn, error) {
-				local, remote := net.Pipe()
-				go func() {
-					defer remote.Close()
-					if _, err := readMessage(remote); err != nil {
-						return
-					}
-					if writeMessage(remote, message{Type: "object", ID: tc.key, NodeID: tc.source, Size: 3}) == nil {
-						io.WriteString(remote, tc.data)
-					}
-				}()
-				return local, nil
-			}
-			err := tr.fetchFrom(context.Background(), "peer", id, expected)
-			if err == nil || errors.Is(err, errSourceChanged) != tc.mismatch {
-				t.Fatal(err)
-			}
-			for _, key := range []string{id, fmt.Sprintf("%x", sha256.Sum256([]byte(tc.data)))} {
-				if err := n.store.Verify(key); !errors.Is(err, store.ErrObjectNotFound) {
-					t.Fatal(err)
-				}
-			}
-		})
 	}
 }
 

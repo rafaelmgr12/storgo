@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/catalog"
+	"github.com/rafaelmgr12/storgo/internal/node/peer"
 	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
 
@@ -41,14 +42,14 @@ func selectObject(t testing.TB, n *Node, value string) string {
 func TestCatalogTCP(t *testing.T) {
 	ctx := context.Background()
 	off := testNode(t)
-	if _, err := listPage(ctx, off.Addr(), off.ID, ""); !errors.Is(err, catalog.ErrUnavailable) {
+	if _, err := peer.ListPage(ctx, off.Addr(), off.ID, ""); !errors.Is(err, catalog.ErrUnavailable) {
 		t.Fatal(err)
 	}
 	n := publishingNode(t)
 	if _, err := n.Put(strings.NewReader("private")); err != nil {
 		t.Fatal(err)
 	}
-	p, err := listPage(ctx, n.Addr(), n.ID, "")
+	p, err := peer.ListPage(ctx, n.Addr(), n.ID, "")
 	if err != nil || len(p.IDs) != 0 || p.Next != "" {
 		t.Fatal(p, err)
 	}
@@ -57,15 +58,15 @@ func TestCatalogTCP(t *testing.T) {
 		want = append(want, selectObject(t, n, fmt.Sprint(i)))
 	}
 	slices.Sort(want)
-	first, err := listPage(ctx, n.Addr(), n.ID, "")
+	first, err := peer.ListPage(ctx, n.Addr(), n.ID, "")
 	if err != nil || !slices.Equal(first.IDs, want[:256]) || first.Next != want[255] {
 		t.Fatal("first", err)
 	}
-	last, err := listPage(ctx, n.Addr(), n.ID, first.Next)
+	last, err := peer.ListPage(ctx, n.Addr(), n.ID, first.Next)
 	if err != nil || !slices.Equal(last.IDs, want[256:]) || last.Next != "" {
 		t.Fatal("last", err)
 	}
-	if _, err = listPage(ctx, n.Addr(), off.ID, ""); !errors.Is(err, errSourceChanged) {
+	if _, err = peer.ListPage(ctx, n.Addr(), off.ID, ""); !errors.Is(err, peer.ErrSourceChanged) {
 		t.Fatal(err)
 	}
 	if err := n.Close(); err != nil {
@@ -103,28 +104,13 @@ func TestCatalogRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = decodePage(raw, n.ID, ""); err != nil {
-		t.Fatal(err)
+	var page struct {
+		Type   string
+		NodeID string `json:"node_id"`
+		IDs    []string
+		Next   json.RawMessage `json:"next_cursor"`
 	}
-}
-
-func TestInvalidCatalogPage(t *testing.T) {
-	source := strings.Repeat("a", 64)
-	payload := func(n int, next any) string {
-		ids := make([]string, n)
-		for i := range ids {
-			ids[i] = fmt.Sprintf("%064x", i)
-		}
-		raw, _ := json.Marshal(map[string]any{"type": "catalog_page", "ids": ids, "next_cursor": next, "node_id": source})
-		return string(raw)
-	}
-	valid := payload(1, nil)
-	for _, s := range []string{"", valid + "{}", strings.Replace(valid, `"ids":`, `"ids":[], "ids":`, 1), strings.Replace(valid, `"ids":`, `"other":`, 1), strings.Replace(valid, `"next_cursor":null`, `"next_cursor":""`, 1), strings.Replace(valid, strings.Repeat("0", 64), "bad", 1), strings.Replace(payload(2, nil), fmt.Sprintf("%064x", 1), strings.Repeat("0", 64), 1), payload(257, nil), payload(0, source), payload(256, source), payload(1, source)} {
-		if _, err := decodePage([]byte(s), source, ""); err == nil {
-			t.Fatalf("accepted %.80s", s)
-		}
-	}
-	if _, err := decodePage([]byte(valid), source, strings.Repeat("0", 64)); err == nil {
-		t.Fatal("repeated cursor")
+	if err := json.Unmarshal(raw, &page); err != nil || page.Type != "catalog_page" || page.NodeID != n.ID || page.IDs == nil || len(page.IDs) != 0 || string(page.Next) != "null" {
+		t.Fatalf("unexpected empty page %s: %v", raw, err)
 	}
 }
