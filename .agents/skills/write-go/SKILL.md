@@ -17,5 +17,4 @@ description: Write or change Go code in Storgo following the project's style, er
    - Who stops each goroutine, and who waits for it?
    - Which sizes, counts and durations can a peer or client control?
    - Does cancellation release files and connections?
-   - Does a closure capture a loop variable? Go 1.21 shares it.
 6. Run the `verify-change` skill.

@@ -24,9 +24,12 @@ Fix them when you change that code for another reason, not in unrelated PRs.
 
 ## Go version
 
-`go.mod` declares Go 1.21. Do not use newer language features or library APIs,
-even if your toolchain accepts them. In this version, loop variables are shared
-between iterations. Copy one before a closure or goroutine captures it.
+`go.mod` declares Go 1.26, and CI builds with 1.26. Do not use
+language features or library APIs from newer releases. Loop variables are new in
+each iteration, so do not copy them before a closure captures one.
+
+The Go team supports the two latest major releases. Raise the version in
+`go.mod`, the Dockerfile and CI together before the current one loses support.
 
 ## Errors
 

@@ -1,6 +1,6 @@
 module github.com/rafaelmgr12/storgo
 
-go 1.21.5
+go 1.26.0
 
 require (
 	github.com/spf13/viper v1.19.0

@@ -234,7 +234,6 @@ func TestAutomaticFetchChecksHeader(t *testing.T) {
 		{"swapped", other, id, "abc", true}, {"missing", "", id, "abc", true},
 		{"wrong object", expected, other, "abc", false}, {"corrupt", expected, id, "def", false}, {"short", expected, id, "ab", false},
 	} {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			objects := store.NewObjectStore(t.TempDir())
 			tr := New("local", objects, nil)
