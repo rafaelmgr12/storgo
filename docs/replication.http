@@ -1,0 +1,33 @@
+# Run make up-replication first. Use only disposable data on a trusted network.
+# Change the ports below if you customized the Compose host ports.
+@nodeA = http://127.0.0.1:8080
+@nodeB = http://127.0.0.1:8081
+
+### 1. Upload a fresh object to A. Expect 201 and an object ID.
+# @name uploadA
+POST {{nodeA}}/objects
+Content-Type: application/octet-stream
+
+storgo-pull-{{$guid}}
+
+### 2. Read A's bytes. Expect 200. Keep this response for comparison.
+GET {{nodeA}}/objects/{{uploadA.response.body.$.id}}
+
+### 3. B has no copy yet. Expect 404 even if a pull cycle has finished.
+GET {{nodeB}}/objects/{{uploadA.response.body.$.id}}
+
+### 4. Select the object on A. Expect 200 and {"shared":true}.
+# Send an empty body. A 404 after step 2 usually means A has publishing disabled.
+PUT {{nodeA}}/catalog/{{uploadA.response.body.$.id}}
+
+### 5. Wait for B's next cycle. Repeat only this GET until it returns 200.
+# Compare with step 2. B waits 30 seconds after each cycle.
+# Check docker compose logs node-b for pull_cycle and received.
+GET {{nodeB}}/objects/{{uploadA.response.body.$.id}}
+
+### 6. After step 5 succeeds, remove the selection. Expect 200 and {"shared":false}.
+# This leaves existing copies and known-ID reads intact.
+DELETE {{nodeA}}/catalog/{{uploadA.response.body.$.id}}
+
+### 7. B still holds the same bytes. Expect 200.
+GET {{nodeB}}/objects/{{uploadA.response.body.$.id}}
