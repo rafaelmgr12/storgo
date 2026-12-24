@@ -33,7 +33,6 @@ identify the latest copy, explain pending work and recover from failure.
 
 Checked items describe merged functionality or recorded verification for
 `storgod`. Milestones describe engineering progress, not release tags.
-The legacy `cmd/storgo` experiment has a separate storage and networking model.
 
 **Deployment boundary.** Use a trusted network. HTTP clients can supply peer
 addresses. The HTTP and P2P services lack authentication and TLS. Complete
@@ -269,13 +268,16 @@ storage until a specific use case justifies the work.
 ## Separate maintenance backlog
 
 The [legacy review](rfcs/0001-go-interfaces-and-object-transfers.md#separate-maintenance-findings)
-records these issues outside the current service milestones.
+records issues in the original experiment, outside the current service
+milestones. Its command, server and store were removed, which closed the
+findings about them. [Plan 0004](plans/0004-remove-original-experiment.md)
+covers the rest.
 
-- [ ] Close legacy file handles and scope deletion to the requested object.
-- [ ] Synchronize legacy peer-map access and add a concurrent regression test.
-- [ ] Align the sample YAML with the legacy configuration keys.
-- [x] Isolate [legacy storage tests](../internal/legacy/store/store_test.go)
-  and [close test listeners on ephemeral ports](../pkg/p2p/tcp_transport_test.go).
+- [ ] Align the sample YAML with the keys read by [internal/config](../internal/config/config.go)
+  and use them in `storgod`.
+- [x] [Close test listeners on ephemeral ports](../pkg/p2p/tcp_transport_test.go).
+- [ ] Decide whether to remove the original TCP transport, which is still
+  exported from [pkg/p2p](../pkg/p2p/tcp_transport.go).
 
 Keep earlier ideas such as extra storage backends, alternative transports
 and erasure coding in the [archive](legacy-roadmap.md) until a measured need

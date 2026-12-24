@@ -295,29 +295,22 @@ de publicação de objetos em disco.
 ```text
 storgo/
 ├── cmd/
-│   ├── storgo/
-│   │   └── main.go
 │   └── storgod/
 │       ├── main.go
 │       ├── client.go
 │       └── serve.go
-├── config/
-│   └── config.go
 ├── internal/
 │   ├── catalog/
 │   │   ├── catalogdb/
 │   │   └── migrations/
-│   ├── cryptoutil/
+│   ├── config/
 │   ├── httpapi/
 │   ├── httpclient/
-│   ├── legacy/
-│   │   └── store/
 │   ├── node/
 │   │   ├── peer/
 │   │   └── pull/
 │   ├── peerconn/
 │   ├── replication/
-│   ├── server/
 │   └── store/
 ├── pkg/
 │   └── p2p/
@@ -340,42 +333,18 @@ storgo/
 | Diretório | Responsabilidade |
 | --- | --- |
 | [cmd/storgod/](../cmd/storgod/) | Ponto de entrada do serviço atual e da CLI. |
-| [cmd/storgo/](../cmd/storgo/) | Implementação experimental original. |
 | [internal/node/](../internal/node/) | Coordenação das operações do nó. |
 | [internal/node/peer/](../internal/node/peer/) | Mensagens de objetos, validação das páginas remotas e transferências verificadas. |
 | [internal/node/pull/](../internal/node/pull/) | Configuração da origem, consulta de presença local e tradução de erros. |
 | [internal/replication/](../internal/replication/) | Varreduras sequenciais, agendamento e logs dos ciclos. |
 | [internal/catalog/](../internal/catalog/) | Seleção explícita, migrações SQLite e consultas com sqlc. |
-| [internal/legacy/store/](../internal/legacy/store/) | Armazenamento por chave do servidor legado. |
+| [internal/config/](../internal/config/) | Leitura do arquivo de configuração. Ainda não é usado pelo `storgod`. |
 | [internal/store/](../internal/store/) | Armazenamento e integridade dos objetos. |
 | [internal/httpapi/](../internal/httpapi/) | Servidor HTTP, endpoints e observabilidade. |
 | [internal/httpclient/](../internal/httpclient/) | Cliente HTTP utilizado pela CLI. |
 | [internal/peerconn/](../internal/peerconn/) | Gerenciamento das conexões TCP. |
-| [pkg/p2p/](../pkg/p2p/) | Delimitação dos frames P2P e componentes do transporte legado. |
-| [internal/server/](../internal/server/) | Servidor experimental legado. |
-| [internal/cryptoutil/](../internal/cryptoutil/) | Utilitários criptográficos da implementação legada. |
-| [config/](../config/) | Configuração do experimento legado. |
+| [pkg/p2p/](../pkg/p2p/) | Delimitação dos frames P2P e transporte TCP do experimento original, já removido. |
 | [docs/](./) | Documentação técnica e planejamento. |
-
-### 5.2. Implementação atual versus legado
-
-O repositório possui duas gerações da aplicação.
-
-| Característica | `storgo` | `storgod` |
-| --- | --- | --- |
-| Estado | Legado | Implementação atual |
-| Identificação dos dados | Chave fornecida | SHA-256 do conteúdo |
-| Configuração | YAML/Viper | Flags e variáveis de ambiente |
-| Execução | Demonstração experimental | Serviço independente |
-| API HTTP | Não | Sim |
-| CLI operacional | Não | Sim |
-| Observabilidade atual | Não | Sim |
-| Transferências verificadas atuais | Não | Sim |
-
-**O foco de desenvolvimento é [cmd/storgod/](../cmd/storgod/).** Para executar
-o serviço atual, use `make serve`. O comando `make run` inicia o experimento
-legado, cujo modelo de armazenamento e comunicação é diferente. Seus dados
-não são migrados automaticamente para o modelo atual.
 
 ## 6. Componentes internos
 
@@ -963,8 +932,7 @@ Cada nó em execução deve possuir seu próprio diretório de dados e endereço
 de escuta disponíveis. Ao usar Make, `DATA`, `HTTP`, `P2P` e `API` permitem
 substituir as configurações correspondentes.
 
-O [config.yaml](../config.yaml) pertence à implementação legada e não
-configura o serviço atual.
+O [config.yaml](../config.yaml) ainda não configura o `storgod`.
 
 ## 13. Observabilidade
 

@@ -22,6 +22,7 @@
 // For two-way calls, share each listener's [Listener.Addr] with the other
 // peer. See the example on [Listen]. Close the listener when done.
 //
-// [NewTCPTransport] belongs to the legacy cmd/storgo protocol. Its decoder
-// uses a different wire format from the v1 messages used by Listen and Call.
+// [NewTCPTransport] belongs to the original storgo experiment, which was
+// removed. Its decoder uses a different wire format from the v1 messages used
+// by Listen and Call.
 package p2p

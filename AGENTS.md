@@ -25,6 +25,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | `internal/node/pull` | Adapter between the peer protocol and the manager |
 | `internal/replication` | Scan scheduling through `Source` and `Local` |
 | `internal/catalog` | Shared selections, SQL and migrations |
+| `internal/config` | Settings file loading. `storgod` does not use it yet |
 | `internal/store` | Object integrity and publication on disk |
 | `internal/peerconn` | TCP connection lifetimes, deadlines and limits |
 | `internal/httpapi` | HTTP routes, logs and metrics |
@@ -32,9 +33,8 @@ immutable objects by SHA-256 and copy them between explicit peers.
 
 `peer` and `pull` must not import `internal/node`.
 
-`cmd/storgo`, `config`, `internal/server`, `internal/legacy` and
-`internal/cryptoutil` belong to the original experiment. Do not extend them
-or reuse them in `storgod`.
+`NewTCPTransport` and its related types in `pkg/p2p` belong to the original
+experiment, which was removed. Do not extend them or reuse them in `storgod`.
 
 ## Rules that must hold
 

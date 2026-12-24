@@ -9,7 +9,7 @@ application could exchange messages using the same code as `storgod`.
 | Caller | Connection and message handling | What an external Go module can use |
 | --- | --- | --- |
 | [`cmd/storgod`](../../cmd/storgod/serve.go) | [Node](../../internal/node/node.go) accepts and dials TCP. [Transfer](../../internal/node/peer/transfer.go) implements hello, push and fetch. [Protocol](../../internal/node/peer/protocol.go) encodes JSON using [v1 frames](../../pkg/p2p/frame.go). | The frame functions. Importing `internal/node` from `example.com/p2p-consumer` failed with Go's internal package check. |
-| [`cmd/storgo`](../../cmd/storgo/main.go) | The experimental [FileServer](../../internal/server/server.go) uses [TCPTransport](../../pkg/p2p/tcp_transport.go), callbacks, an RPC channel and stream markers. | The transport is exported. It speaks a different protocol from the daemon. |
+| [`cmd/storgo`](https://github.com/rafaelmgr12/storgo/blob/f64b93052bb1e727eacb0893804e5611d94171df/cmd/storgo/main.go) | The experimental [FileServer](https://github.com/rafaelmgr12/storgo/blob/f64b93052bb1e727eacb0893804e5611d94171df/internal/server/server.go) uses [TCPTransport](../../pkg/p2p/tcp_transport.go), callbacks, an RPC channel and stream markers. | The transport is exported. It speaks a different protocol from the daemon. |
 
 I started a local daemon on ephemeral ports and sent a framed
 `{"type":"hello"}` from a separate Go module. Its `ok` reply contained the

@@ -294,29 +294,22 @@ publishes objects on disk.
 ```text
 storgo/
 ├── cmd/
-│   ├── storgo/
-│   │   └── main.go
 │   └── storgod/
 │       ├── main.go
 │       ├── client.go
 │       └── serve.go
-├── config/
-│   └── config.go
 ├── internal/
 │   ├── catalog/
 │   │   ├── catalogdb/
 │   │   └── migrations/
-│   ├── cryptoutil/
+│   ├── config/
 │   ├── httpapi/
 │   ├── httpclient/
-│   ├── legacy/
-│   │   └── store/
 │   ├── node/
 │   │   ├── peer/
 │   │   └── pull/
 │   ├── peerconn/
 │   ├── replication/
-│   ├── server/
 │   └── store/
 ├── pkg/
 │   └── p2p/
@@ -339,42 +332,18 @@ storgo/
 | Directory | Responsibility |
 | --- | --- |
 | [cmd/storgod/](../cmd/storgod/) | Entry point for the current service and CLI. |
-| [cmd/storgo/](../cmd/storgo/) | Original experimental implementation. |
 | [internal/node/](../internal/node/) | Coordination of node operations. |
 | [internal/node/peer/](../internal/node/peer/) | Object messages, remote page validation and verified transfers. |
 | [internal/node/pull/](../internal/node/pull/) | Source configuration, local presence checks and error translation. |
 | [internal/replication/](../internal/replication/) | Sequential scans, scheduling and cycle logs. |
 | [internal/catalog/](../internal/catalog/) | Explicit selection, SQLite migrations and sqlc queries. |
-| [internal/legacy/store/](../internal/legacy/store/) | Key-based storage for the legacy server. |
+| [internal/config/](../internal/config/) | Settings file loading. `storgod` does not use it yet. |
 | [internal/store/](../internal/store/) | Object storage and integrity. |
 | [internal/httpapi/](../internal/httpapi/) | HTTP server, endpoints and observability. |
 | [internal/httpclient/](../internal/httpclient/) | HTTP client used by the CLI. |
 | [internal/peerconn/](../internal/peerconn/) | TCP connection management. |
-| [pkg/p2p/](../pkg/p2p/) | P2P framing and legacy transport components. |
-| [internal/server/](../internal/server/) | Legacy experimental server. |
-| [internal/cryptoutil/](../internal/cryptoutil/) | Cryptographic utilities for the legacy implementation. |
-| [config/](../config/) | Configuration for the legacy experiment. |
+| [pkg/p2p/](../pkg/p2p/) | P2P framing and the TCP transport of the original experiment, since removed. |
 | [docs/](./) | Technical documentation and planning. |
-
-### 5.2. Current and legacy implementations
-
-The repository contains two generations of the application.
-
-| Feature | `storgo` | `storgod` |
-| --- | --- | --- |
-| Status | Legacy | Current implementation |
-| Data identification | Caller-supplied key | SHA-256 of the content |
-| Configuration | YAML/Viper | Flags and environment variables |
-| Execution | Experimental demo | Standalone service |
-| HTTP API | No | Yes |
-| Operational CLI | No | Yes |
-| Current observability features | No | Yes |
-| Current verified transfers | No | Yes |
-
-**Active development focuses on [cmd/storgod/](../cmd/storgod/).** Use
-`make serve` to run the current service. The `make run` command starts the
-legacy experiment, which uses different storage and communication models.
-Storgo does not automatically migrate legacy data to the current model.
 
 ## 6. Internal components
 
@@ -964,8 +933,7 @@ Each running node needs its own data directory and available listen
 addresses. When using Make, you can override the corresponding settings
 with `DATA`, `HTTP`, `P2P` and `API`.
 
-[config.yaml](../config.yaml) belongs to the legacy implementation and
-does not configure the current service.
+[config.yaml](../config.yaml) does not configure `storgod` yet.
 
 ## 13. Observability
 

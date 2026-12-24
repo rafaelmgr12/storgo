@@ -5,7 +5,7 @@ this codebase with the [references](#references) below. When a reference and
 this guide differ, follow this guide.
 
 Format with `gofmt` and pass `go vet` and `make lint`. CI enforces the
-[lint rules](../.golangci.yml), which skip the original experiment. Older files may not follow every rule.
+[lint rules](../.golangci.yml). Older files may not follow every rule.
 Fix them when you change that code for another reason, not in unrelated PRs.
 
 ## Design
