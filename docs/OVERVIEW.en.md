@@ -44,9 +44,9 @@ protocol over TCP to transfer objects between nodes.
 Each node has its own local storage and can act as both a client and a
 server for other nodes.
 
-**A successful upload confirms local storage, not the existence of replicas.**
-To copy an object to other nodes, you or your application must choose the
-destinations and request the transfer.
+**An upload stores the object locally.** Request a manual transfer or
+select it on a publisher for [automatic pull](v0.5.md). Only the receiving
+node can confirm that a pull has delivered the bytes.
 
 > Use Storgo only on trusted networks. The HTTP and P2P interfaces provide
 > no authentication, authorization or TLS. For local development, keep the
@@ -327,6 +327,8 @@ storgo/
 │   └── tech-specs/
 ├── Dockerfile
 ├── compose.yaml
+├── compose.pull.yaml
+├── scripts/
 ├── Makefile
 ├── go.mod
 └── README.md
@@ -499,6 +501,7 @@ for readability.
 ```text
 storgo-data/
 ├── node-id
+├── catalog.db  (created on publisher startup)
 └── storage/
     └── objects/
         ├── 2c/
@@ -515,6 +518,10 @@ across subdirectories rather than keeping all files in one directory.
 ```text
 storage/objects/{id[:2]}/{id}
 ```
+
+Preserve the entire data directory when [backing up a node](v0.5.md#backup-and-restore).
+The SQLite catalog records selection and availability. The bytes live in
+`storage/`. Disabling publication leaves the catalog on disk.
 
 ### 7.2. Write path
 
@@ -688,6 +695,10 @@ sequenceDiagram
 
 **Result:** the object is available locally. No replication happens
 automatically.
+
+For [automatic replication](v0.5.md#from-upload-to-receipt), select the ID
+with `storgod share ID` or an empty `PUT /catalog/{id}` on A. B polls one
+source and skips IDs already present.
 
 ### 9.2. Download — Get
 
@@ -874,10 +885,11 @@ curl -X POST \
 | `400 Bad Request` | Examples include an invalid ID on a read, a missing peer or an invalid peer list. |
 | `404 Not Found` | The local object or route was not found. |
 | `405 Method Not Allowed` | The route with an object ID does not support the requested method. |
-| `413 Payload Too Large` | The upload exceeds the size limit. |
+| `409 Conflict` | The object failed integrity verification during selection. |
+| `413 Payload Too Large` | The upload or selected object exceeds 64 MiB. |
 | `500 Internal Server Error` | An internal read or storage operation failed. |
 | `502 Bad Gateway` | A peer operation failed, possibly only in part. |
-| `503 Service Unavailable` | The node is not ready. |
+| `503 Service Unavailable` | Readiness failed or catalog storage is unavailable. |
 
 API error responses use this format:
 
@@ -901,6 +913,7 @@ The [Makefile](../Makefile) provides shortcuts for common operations.
 | Command | Description |
 | --- | --- |
 | `make serve` | Start a node. |
+| `make up-replication` | Enable A as publisher and B as puller in Compose. |
 | `make put` | Upload an object. |
 | `make get` | Download an object. |
 | `make replicate` | Push an object to a peer. |
@@ -912,7 +925,7 @@ The [Makefile](../Makefile) provides shortcuts for common operations.
 | `make help` | List available commands. |
 
 The reconciliation, health, readiness and metrics targets use `curl`.
-The `put`, `get`, `replicate` and `fetch` commands use the
+The `put`, `get`, `replicate`, `fetch`, `share` and `unshare` commands use the
 [Go client](../internal/httpclient/client.go). When invoking the binary
 directly, put flags before the file path or ID. The `get` command writes
 the object bytes to standard output.
@@ -928,7 +941,14 @@ The current service accepts command-line flags and environment variables.
 | `STORGO_DATA_DIR` | `-data` | `./storgo-data` | Persistent data directory. |
 | `STORGO_HTTP_ADDR` | `-http` | `127.0.0.1:8080` | HTTP listen address. |
 | `STORGO_P2P_ADDR` | `-p2p` | `127.0.0.1:7000` | P2P TCP listen address. |
+| `STORGO_PUBLISH_CATALOG` | `-publish-catalog` | `false` | Enable catalog publication and selection. |
+| `STORGO_PULL_FROM` | `-pull-from` | Empty | Source P2P host and port. |
+| `STORGO_PULL_ID` | `-pull-id` | Empty | Expected source node ID. |
 | `STORGO_API_URL` | `-api` | `http://127.0.0.1:8080` | API URL used by the client. |
+
+Set both pull values together. The expected ID must be a different node's
+64-character lowercase hex ID. Publication and pull are independent.
+Supply the same settings on restart.
 
 ### 12.2. Configuration precedence
 
@@ -1029,6 +1049,13 @@ For example, a single `502` response can represent one successful push and
 one failed push. Both counter families live in memory and reset to zero
 when the process restarts.
 
+### 13.5. Automatic pull
+
+Inspect [`pull_cycle` on B](v0.5.md#reading-a-pull-cycle). `received` counts
+new copies, `present` counts existing objects and `first_error` helps diagnose
+failures. A healthy local node can still report an unavailable source.
+The push counters exclude pulls.
+
 ## 14. Consistency and reliability guarantees
 
 The current model prioritizes integrity and local publication of complete
@@ -1044,10 +1071,10 @@ across nodes.
 | Verification before sending over P2P | Implemented |
 | Verification before publishing received objects | Implemented |
 | Persistence across restarts | Implemented and tested |
-| Replication acknowledgements | Implemented |
+| Replication acknowledgement | A push receives an acknowledgement. Pull receipt is visible only on B. |
 | Safe replication retries for valid copies | Implemented |
 | Partial failure handling | Implemented |
-| Automatic replication | Not implemented |
+| Automatic replication | Optional v0.5 pilot for selected objects from one source. |
 | Distributed consensus | Not implemented |
 | Automatic replica repair | Not implemented |
 | Global consistency across nodes | Not guaranteed |
@@ -1058,8 +1085,8 @@ across nodes.
 | --- | --- |
 | Interrupted transfer | The store does not publish the incomplete object. |
 | Incoming hash mismatch | The store rejects publication. |
-| Duplicate object | The store verifies the existing copy. |
-| Unavailable peer | The operation returns an error. |
+| Duplicate object | Duplicate writes verify the existing copy. Pull scans check presence only. |
+| Unavailable peer | Manual operations return an error. Automatic pull retries in a later cycle. |
 | Lost acknowledgement | The destination may already have a valid copy. |
 | Partial reconciliation failure | Completed copies remain in place. |
 | Process restart | The node reuses its identity and published objects. |
@@ -1081,6 +1108,10 @@ This scenario does not simulate power loss or hardware failure.
 SHA-256 identifies content and lets you verify its integrity. It does not
 provide confidentiality or authentication. An HTTP client can specify
 the address the node will try to connect to.
+
+**Catalog membership controls discovery.** Anyone with access to A's HTTP
+API can change the selection when publishing is enabled. Peers who know
+an ID can fetch the object even after `unshare`.
 
 ### 15.1. Current status
 
@@ -1115,11 +1146,13 @@ The project tests storage, networking, HTTP and the node lifecycle.
 - [Abrupt restarts](../internal/node/restart_test.go).
 - [Cross-version compatibility](../cmd/storgod/compatibility_test.go).
 - [Request and replication metrics](../internal/httpapi/observability_test.go).
+- [Automatic pull after an outage](../internal/node/pull_test.go) and [pagination and interrupted scans](../internal/node/pull_integration_test.go).
 
 ### 16.2. Validation commands
 
 | Command | Purpose |
 | --- | --- |
+| `make docker-e2e-replication` | Test automatic recovery in isolated containers. |
 | `make test` | Run the automated tests. |
 | `make race` | Run the tests with the race detector. |
 | `make vet` | Run static checks. |
@@ -1309,6 +1342,10 @@ make down
 
 The default shutdown preserves the volumes and their data.
 
+For the [automatic workflow](docker.md#automatic-replication-with-rest-client),
+run `make up-replication` and open [replication.http](replication.http).
+Both Compose modes share the same volumes. `make up` restores manual mode.
+
 ## 18. Roadmap
 
 The [roadmap](./ROADMAP.md) organizes development into engineering
@@ -1391,7 +1428,7 @@ and the deferred discovery and scaling work.
 
 | Area | Limitation |
 | --- | --- |
-| Replication | Requires an explicit request. |
+| Replication | Each puller follows one source. Both nodes must be online for transfer. |
 | Discovery | Callers must know peer addresses. |
 | Availability | No automatic failover to another node. |
 | Recovery | No automatic background repair. |
@@ -1400,7 +1437,7 @@ and the deferred discovery and scaling work.
 | Distribution | No automatic placement algorithm. |
 | Security | No authentication, authorization or TLS. |
 | Metadata | No distributed object catalog. |
-| Deletion | No delete endpoint in the current API. |
+| Deletion | DELETE removes the selection only. The API retains stored objects. |
 | Versioning | No version management by logical name. |
 | Consistency | No distributed consensus. |
 
@@ -1428,6 +1465,7 @@ and the deferred discovery and scaling work.
 | [RFC 0002](./rfcs/0002-peer-messaging.md) | Reusable P2P messaging library. |
 | [Tech Spec 0001](./tech-specs/0001-verified-object-transfers.md) | Verified transfers. |
 | [Tech Spec 0002](./tech-specs/0002-peer-messaging.md) | Technical proposal for peer messaging. |
+| [RFC 0003](rfcs/0003-pull-based-object-replication.md) · [Tech Spec](tech-specs/0003-pull-based-object-replication.md) | Automatic pull and the catalog. |
 | [Benchmarks](./benchmarks/0001-verified-object-transfers.md) | Performance measurements and validation results. |
 
 ## 21. Conclusion
@@ -1445,16 +1483,14 @@ flowchart TB
     Storage --> Dedup[Deduplication]
     Network --> Push[Replication]
     Network --> Pull[Fetch]
+    Network --> Auto[Optional catalog pull]
     Integrity --> SHA[SHA-256]
     Integrity --> Verified[Verified Transfers]
     Reliability --> Metrics[Metrics]
     Reliability --> Recovery[Failure Handling]
 ```
 
-Storgo can store immutable objects, transfer them between nodes and verify
-their integrity. The operator still decides **which nodes should hold each
-object** and **when to retry a transfer**.
-
-The main challenge for future versions is to maintain the desired number
-of copies and restore missing replicas without requiring a new manual
-request after each failure.
+Storgo stores immutable objects. You can request individual transfers
+or let B fetch missing selections automatically. The [next proposed
+milestone](ROADMAP.md#v06--one-way-folder-sync) adds file paths, revision
+tracking and confirmation after a file reaches its destination folder.

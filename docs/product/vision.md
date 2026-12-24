@@ -8,8 +8,9 @@ makes that control practical in everyday use.
 
 **Current scope.** [v0.4](../ROADMAP.md#v04-completion-checks) stores immutable
 objects and copies them between explicitly selected peers on a trusted network.
-The experience below is a proposal. HTTP and P2P currently lack authentication
-and TLS.
+The [v0.5 pilot](../v0.5.md) lets one destination automatically pull
+selected objects. Only the destination can confirm receipt. The folder
+experience below is proposed. HTTP and P2P lack authentication and TLS.
 
 ## The first question to answer
 

@@ -106,6 +106,17 @@ newer schemas. Restore the pre-upgrade backup if a downgrade requires it.
 
 ## Docker Compose
 
+| Command | Mode |
+| --- | --- |
+| `make up` | Run manual transfers with both automatic roles disabled. |
+| `make up-replication` | Start a publisher on A and a puller on B. Follow [replication.http](replication.http). |
+| `make docker-e2e` | Test explicit transfers with temporary ports and volumes. |
+| `make docker-e2e-replication` | Test automatic recovery and unsharing in an isolated project. |
+
+The two startup modes share volumes. See [switching modes and troubleshooting](docker.md#automatic-replication-with-rest-client).
+Use Bash for the replication setup. For both automated tests, install the
+[Docker test prerequisites](docker.md#automated-test).
+
 Stop local servers using ports 8080 and 8081 first. Use `make docker-build`
 for a standalone image tagged `storgo:local`. To run the [two-node Compose
 setup](v0.3.md#docker-compose), use `make up`, inspect it with `make ps` and

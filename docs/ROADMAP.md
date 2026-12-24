@@ -164,8 +164,15 @@ devices were ever online together on the same network.
   A and then B. Verify the ten digests, absence of the private object and
   zero downloads during the next unchanged scan.
 
-Only B reports local receipt. Folder publication, remote confirmation and
-recovery from silent corruption remain separate concerns.
+Only B reports local receipt. A successful share confirms the selection on A.
+Folder publication, remote confirmation and recovery from silent corruption
+remain separate concerns.
+
+Use the [Compose pilot](docker.md#automatic-replication-with-rest-client) for
+manual testing. Run `make docker-e2e-replication` to exercise an outage.
+The [verification record](benchmarks/0003-pull-based-object-replication.md)
+still calls for the standard Docker build and manual-transfer test, plus
+the full `make check` on macOS.
 
 ### v0.6 — One-way folder sync
 
@@ -267,7 +274,8 @@ records these issues outside the current service milestones.
 - [ ] Close legacy file handles and scope deletion to the requested object.
 - [ ] Synchronize legacy peer-map access and add a concurrent regression test.
 - [ ] Align the sample YAML with the legacy configuration keys.
-- [ ] Isolate legacy storage tests and release test listeners on ephemeral ports.
+- [x] Isolate [legacy storage tests](../internal/legacy/store/store_test.go)
+  and [close test listeners on ephemeral ports](../pkg/p2p/tcp_transport_test.go).
 
 Keep earlier ideas such as extra storage backends, alternative transports
 and erasure coding in the [archive](legacy-roadmap.md) until a measured need

@@ -1,5 +1,11 @@
 # Storgo documentation
 
+System overview · [English](OVERVIEW.en.md) · [Português](OVERVIEW.md)
+
+For [automatic replication in Compose](docker.md#automatic-replication-with-rest-client),
+run `make up-replication` and open [replication.http](replication.http).
+Use `make docker-e2e-replication` to check recovery after an outage.
+
 Start with the [Docker Compose walkthrough](docker.md) to test two nodes
 with VS Code REST Client, curl or `make docker-e2e`. To run the nodes
 directly with Go, see [development commands](commands.md). Run `make help`
@@ -22,6 +28,7 @@ for the command list.
 - [RFC 0003 — Pull-based object replication](rfcs/0003-pull-based-object-replication.md) — accepted
 - [Tech Spec 0003 — Pull-based object replication](tech-specs/0003-pull-based-object-replication.md)
 - [Implementation Plan 0003 — Pull-based object replication](plans/0003-pull-based-object-replication.md)
+- [Compose replication workflow plan](plans/0003-compose-replication.md)
 - [RFC 0002 — Exchange messages between Go peers](rfcs/0002-peer-messaging.md) · [Investigation](rfcs/0002-p2p-evidence.md)
 - [Peer messaging adoption review](rfcs/0002-peer-messaging.md#adoption-review) · [Benchmark results](benchmarks/0002-peer-messaging.md)
 - [Tech Spec 0002 — Go peer messaging](tech-specs/0002-peer-messaging.md)
