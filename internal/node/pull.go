@@ -7,13 +7,14 @@ import (
 	"strconv"
 
 	"github.com/rafaelmgr12/storgo/internal/catalog"
+	"github.com/rafaelmgr12/storgo/internal/node/peer"
 	"github.com/rafaelmgr12/storgo/internal/replication"
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
 
 type pullSource struct {
 	addr, expected string
-	transfer       transfer
+	transfer       peer.Peer
 }
 
 func (o Options) validateSource(local string) error {
@@ -32,14 +33,23 @@ func (o Options) validateSource(local string) error {
 }
 
 func (s pullSource) List(ctx context.Context, after string) (replication.Page, error) {
-	p, err := listPage(ctx, s.addr, s.expected, after)
-	if errors.Is(err, catalog.ErrUnavailable) {
-		err = replication.ErrProtocol
-	}
-	return replication.Page{IDs: p.IDs, Next: p.Next}, err
+	p, err := peer.ListPage(ctx, s.addr, s.expected, after)
+	return replication.Page{IDs: p.IDs, Next: p.Next}, sourceError(err)
 }
+
 func (s pullSource) Fetch(ctx context.Context, id string) error {
-	return s.transfer.fetchFrom(ctx, s.addr, id, s.expected)
+	return sourceError(s.transfer.FetchFrom(ctx, s.addr, id, s.expected))
+}
+
+func sourceError(err error) error {
+	switch {
+	case errors.Is(err, peer.ErrSourceChanged):
+		return replication.ErrIdentity
+	case errors.Is(err, peer.ErrBadPage), errors.Is(err, catalog.ErrUnavailable):
+		return replication.ErrProtocol
+	default:
+		return err
+	}
 }
 
 type presence struct{ store *store.ObjectStore }

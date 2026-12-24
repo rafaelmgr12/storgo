@@ -11,11 +11,12 @@ import (
 	"sync"
 
 	"github.com/rafaelmgr12/storgo/internal/catalog"
+	"github.com/rafaelmgr12/storgo/internal/node/peer"
 	"github.com/rafaelmgr12/storgo/internal/peerconn"
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
 
-var _ transferStore = (*store.ObjectStore)(nil)
+var _ peer.Store = (*store.ObjectStore)(nil)
 
 // Node provides explicit-peer object replication over TCP. Node IDs are not
 // authenticated; use only on a trusted network. Automatic discovery and repair
@@ -59,7 +60,7 @@ func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node
 		store: store.NewObjectStore(filepath.Join(root, "storage")),
 	}
 	if opts.PublishCatalog {
-		db, count, err := catalog.Open(ctx, root, n.store, maxObjectSize)
+		db, count, err := catalog.Open(ctx, root, n.store, peer.MaxObjectSize)
 		if err != nil {
 			return nil, err
 		}
@@ -73,7 +74,7 @@ func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node
 		}
 	}
 	l, err := peerconn.Listen(addr, func(call context.Context, rw io.ReadWriter) {
-		n.transfers().serve(call, rw)
+		n.transfers().Serve(call, rw)
 	})
 	if err != nil {
 		return nil, errors.Join(err, n.publisher.close())
@@ -121,12 +122,17 @@ func (n *Node) Get(id string) (io.ReadCloser, error) { return n.store.Get(id) }
 
 // transfers binds the current identity and store for inbound dispatch
 // and outbound object transfers.
-func (n *Node) transfers() transfer {
-	t := transfer{nodeID: n.ID, store: n.store, dial: peerconn.DialTCP}
+func (n *Node) transfers() peer.Peer {
+	var reader peer.CatalogReader
 	if n.publisher != nil {
-		t.catalog = n.publisher.db
+		reader = n.publisher.db
 	}
-	return t
+	return peer.New(n.ID, n.store, reader)
+}
+
+// PeerID requests the ID claimed by a peer. It does not authenticate the peer.
+func (n *Node) PeerID(ctx context.Context, addr string) (string, error) {
+	return n.transfers().PeerID(ctx, addr)
 }
 
 // ReplicationStats counts completed outbound pushes over a node's lifetime.
@@ -144,7 +150,7 @@ func (n *Node) ReplicationStats() ReplicationStats {
 
 // Replicate sends one existing local object to one explicitly configured peer.
 func (n *Node) Replicate(ctx context.Context, addr, id string) error {
-	err := n.transfers().replicate(ctx, addr, id)
+	err := n.transfers().Replicate(ctx, addr, id)
 	n.mu.Lock()
 	if err == nil {
 		n.replication.Successes++
@@ -157,5 +163,5 @@ func (n *Node) Replicate(ctx context.Context, addr, id string) error {
 
 // Fetch retrieves and verifies an object before publishing it locally.
 func (n *Node) Fetch(ctx context.Context, addr, id string) error {
-	return n.transfers().fetch(ctx, addr, id)
+	return n.transfers().FetchFrom(ctx, addr, id, "")
 }
