@@ -189,20 +189,10 @@ measurements from before and after.
 - Affected guides match the code.
 - Protocol, schema and public API changes have an accepted design document.
 
-### 3. Code Style
+### 3. Code Style and Testing
 
-Please adhere to the following coding standards when contributing:
-
-- Write clear, readable Go code.
-- Follow the standard Go formatting with `gofmt`.
-- Keep functions small and focused. Split large functions into smaller, reusable units when possible.
-- Write comments where necessary to clarify the purpose of complex code.
-
-### 4. Testing
-
-- Ensure your contribution has adequate test coverage.
-- Write unit tests for new code or features.
-- Make sure tests pass by running `make check`.
+Follow the [Go style and testing guide](go-style.md). Run `make check` before
+opening a PR.
 
 ## Additional Notes
 

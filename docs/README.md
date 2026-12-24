@@ -38,5 +38,6 @@ for the command list.
 - [Implementation Plan 0001 — Verified object transfers](plans/0001-verified-object-transfers.md)
 - [Verified transfer validation and benchmarks](benchmarks/0001-verified-object-transfers.md)
 - [Contribution guidelines](CONTRIBUTING.md)
+- [Go style and testing](go-style.md)
 - [Original technical assessment brief](technical-assessment.md)
 - [Archived feature ideas](legacy-roadmap.md)
