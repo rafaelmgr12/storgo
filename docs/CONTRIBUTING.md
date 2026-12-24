@@ -46,6 +46,32 @@ Thank you for considering contributing to Storgo, a decentralized, content-addre
 
 ## Contribution Guidelines
 
+### Choosing design documents
+
+Use the smallest set of documents that lets reviewers evaluate the decision,
+the implementation and the evidence. Use these defaults for new work.
+
+| Change | RFC | Technical specification | Implementation plan |
+| --- | --- | --- | --- |
+| New architectural feature | Yes | Yes | Yes |
+| Simple feature | — | Optional | Yes |
+| Structural refactor | Optional | Yes | Yes |
+| Complex bug fix | — | Optional | Yes |
+| Significant maintenance or developer workflow change | — | — | Yes |
+| Small bug fix | — | — | — |
+
+Use an [RFC](rfcs/) to decide behavior and tradeoffs. A [technical
+specification](tech-specs/) describes contracts, ownership and failure
+handling. A [plan](plans/) breaks work into reviewable steps with acceptance
+checks and rollback instructions. Link existing decisions and put small
+implementation details directly in the plan. For example, the
+[Compose replication plan](plans/0003-compose-replication.md) reuses RFC 0003.
+
+When a change affects a public contract or data compatibility, review that
+decision before implementation even if the proposed patch is small.
+Include reproduction steps and test results in the PR, and update affected
+guides alongside the change.
+
 ### 1. Bug Reports and Feature Requests
 
 If you discover a bug or have an idea for a new feature, please [open an issue](https://github.com/rafaelmgr12/storgo/issues) before working on it. This helps avoid duplicate work and gives us a chance to discuss the changes or improvements.
