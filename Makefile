@@ -12,7 +12,7 @@ export API DATA HTTP P2P FILE ID PEER BODY
 .PHONY: help deps build daemon run serve put get replicate fetch reconcile health ready metrics
 .PHONY: sqlc-version sqlc-generate sqlc-check
 .PHONY: fmt vet test race check coverage bench bench-store bench-node clean
-.PHONY: docker-build docker-e2e up down logs ps
+.PHONY: docker-build docker-e2e up up-replication down logs ps
 
 help: ## List commands
 	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' Makefile
@@ -97,6 +97,9 @@ docker-e2e: ## Test the two-node flow in an isolated Compose project
 
 up: ## Build and start both Compose nodes in the background
 	docker compose up --build -d
+
+up-replication: ## Start A as publisher and B as automatic puller
+	@bash scripts/up-replication.sh
 
 down: ## Stop Compose nodes and keep volumes
 	docker compose down

@@ -1,0 +1,9 @@
+# Use make up-replication to read A's persisted ID before starting B.
+services:
+  node-a:
+    environment:
+      STORGO_PUBLISH_CATALOG: "true"
+  node-b:
+    environment:
+      STORGO_PULL_FROM: "node-a:7000"
+      STORGO_PULL_ID: "${STORGO_PULL_ID:-}"
