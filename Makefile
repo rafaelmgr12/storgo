@@ -12,7 +12,7 @@ export API DATA HTTP P2P FILE ID PEER BODY
 .PHONY: help deps build daemon run serve put get replicate fetch reconcile health ready metrics
 .PHONY: sqlc-version sqlc-generate sqlc-check
 .PHONY: fmt vet test race check coverage bench bench-store bench-node clean
-.PHONY: docker-build docker-e2e up up-replication down logs ps
+.PHONY: docker-build docker-e2e docker-e2e-replication up up-replication down logs ps
 
 help: ## List commands
 	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' Makefile
@@ -94,6 +94,10 @@ docker-build: ## Build the storgo:local image
 docker-e2e: ## Test the two-node flow in an isolated Compose project
 	@bash scripts/docker-e2e.sh
 	@echo "Docker E2E passed"
+
+docker-e2e-replication: ## Test automatic pull and recovery in an isolated Compose project
+	@bash scripts/docker-e2e-replication.sh
+	@echo "Docker replication E2E passed"
 
 up: ## Build and start both Compose nodes in the background
 	docker compose up --build -d
