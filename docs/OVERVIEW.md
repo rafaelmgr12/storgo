@@ -338,7 +338,7 @@ storgo/
 | [internal/node/pull/](../internal/node/pull/) | Configuração da origem, consulta de presença local e tradução de erros. |
 | [internal/replication/](../internal/replication/) | Varreduras sequenciais, agendamento e logs dos ciclos. |
 | [internal/catalog/](../internal/catalog/) | Seleção explícita, migrações SQLite e consultas com sqlc. |
-| [internal/config/](../internal/config/) | Leitura do arquivo de configuração. Ainda não é usado pelo `storgod`. |
+| [internal/config/](../internal/config/) | Configuração do nó a partir de flags, variáveis de ambiente e arquivo YAML. |
 | [internal/store/](../internal/store/) | Armazenamento e integridade dos objetos. |
 | [internal/httpapi/](../internal/httpapi/) | Servidor HTTP, endpoints e observabilidade. |
 | [internal/httpclient/](../internal/httpclient/) | Cliente HTTP utilizado pela CLI. |
@@ -900,7 +900,7 @@ bytes na saída padrão.
 
 ## 12. Configuração
 
-A aplicação atual aceita flags e variáveis de ambiente.
+A aplicação atual aceita flags, variáveis de ambiente e um arquivo YAML opcional.
 
 ### 12.1. Variáveis de ambiente
 
@@ -925,6 +925,8 @@ Flags da linha de comando
         ↓
 Variáveis de ambiente
         ↓
+Arquivo indicado por -config
+        ↓
 Valores padrão
 ```
 
@@ -932,7 +934,8 @@ Cada nó em execução deve possuir seu próprio diretório de dados e endereço
 de escuta disponíveis. Ao usar Make, `DATA`, `HTTP`, `P2P` e `API` permitem
 substituir as configurações correspondentes.
 
-O [config.yaml](../config.yaml) ainda não configura o `storgod`.
+Use o [config.yaml](../config.yaml) como exemplo. O
+[guia de configuração](v0.3.md#configuration) lista as chaves e regras.
 
 ## 13. Observabilidade
 

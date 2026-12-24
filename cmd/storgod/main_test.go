@@ -71,6 +71,38 @@ func TestServeDoesNotAnnounceUnavailablePort(t *testing.T) {
 	}
 }
 
+func TestServeReadsConfigFile(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	for _, name := range []string{"STORGO_DATA_DIR", "STORGO_P2P_ADDR", "STORGO_HTTP_ADDR", "STORGO_PUBLISH_CATALOG"} {
+		t.Setenv(name, "")
+	}
+	root, other := t.TempDir(), t.TempDir()
+	path := filepath.Join(t.TempDir(), "node.yaml")
+	content := "data: " + root + "\nhttp: " + busy.Addr().String() + "\np2p: 127.0.0.1:0\npublish_catalog: true\n"
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		args []string
+		root string
+	}{
+		{[]string{"-config", path}, root},
+		{[]string{"-config", path, "-data", other}, other},
+	} {
+		if err := serve(context.Background(), tc.args, io.Discard); err == nil || !strings.Contains(err.Error(), "listen for HTTP") {
+			t.Fatalf("serve(%q) error = %v, want HTTP listen error", tc.args, err)
+		}
+		if _, err := os.Stat(filepath.Join(tc.root, "catalog.db")); err != nil {
+			t.Errorf("serve(%q) did not use the configured directory: %v", tc.args, err)
+		}
+	}
+}
+
 func TestCatalogCLI(t *testing.T) {
 	ctx := context.Background()
 	n, err := node.NewWithOptions(ctx, t.TempDir(), "127.0.0.1:0", node.Options{PublishCatalog: true})

@@ -273,7 +273,7 @@ milestones. Its command, server and store were removed, which closed the
 findings about them. [Plan 0004](plans/0004-remove-original-experiment.md)
 covers the rest.
 
-- [ ] Align the sample YAML with the keys read by [internal/config](../internal/config/config.go)
+- [x] Align the sample YAML with the keys read by [internal/config](../internal/config/config.go)
   and use them in `storgod`.
 - [x] [Close test listeners on ephemeral ports](../pkg/p2p/tcp_transport_test.go).
 - [ ] Decide whether to remove the original TCP transport, which is still

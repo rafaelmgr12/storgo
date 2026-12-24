@@ -337,7 +337,7 @@ storgo/
 | [internal/node/pull/](../internal/node/pull/) | Source configuration, local presence checks and error translation. |
 | [internal/replication/](../internal/replication/) | Sequential scans, scheduling and cycle logs. |
 | [internal/catalog/](../internal/catalog/) | Explicit selection, SQLite migrations and sqlc queries. |
-| [internal/config/](../internal/config/) | Settings file loading. `storgod` does not use it yet. |
+| [internal/config/](../internal/config/) | Node settings from flags, environment variables and the YAML file. |
 | [internal/store/](../internal/store/) | Object storage and integrity. |
 | [internal/httpapi/](../internal/httpapi/) | HTTP server, endpoints and observability. |
 | [internal/httpclient/](../internal/httpclient/) | HTTP client used by the CLI. |
@@ -901,7 +901,8 @@ the object bytes to standard output.
 
 ## 12. Configuration
 
-The current service accepts command-line flags and environment variables.
+The current service accepts command-line flags, environment variables and
+an optional YAML file.
 
 ### 12.1. Environment variables
 
@@ -926,6 +927,8 @@ Command-line flags
         ↓
 Environment variables
         ↓
+File named by -config
+        ↓
 Default values
 ```
 
@@ -933,7 +936,8 @@ Each running node needs its own data directory and available listen
 addresses. When using Make, you can override the corresponding settings
 with `DATA`, `HTTP`, `P2P` and `API`.
 
-[config.yaml](../config.yaml) does not configure `storgod` yet.
+Start from the sample [config.yaml](../config.yaml). The
+[configuration guide](v0.3.md#configuration) lists the keys and rules.
 
 ## 13. Observability
 

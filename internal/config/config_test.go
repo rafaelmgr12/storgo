@@ -1,0 +1,104 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// clearEnv keeps the variables of the developer's shell out of a test.
+func clearEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{
+		"STORGO_DATA_DIR", "STORGO_HTTP_ADDR", "STORGO_P2P_ADDR",
+		"STORGO_PUBLISH_CATALOG", "STORGO_PULL_FROM", "STORGO_PULL_ID",
+	} {
+		t.Setenv(name, "")
+	}
+}
+
+func writeFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "node.yaml")
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadPrecedence(t *testing.T) {
+	clearEnv(t)
+	path := writeFile(t, `
+data: file-data
+http: 127.0.0.1:1
+p2p: 127.0.0.1:2
+publish_catalog: true
+pull_from: file:7000
+`)
+	t.Setenv("STORGO_HTTP_ADDR", "127.0.0.1:3")
+	t.Setenv("STORGO_P2P_ADDR", "127.0.0.1:4")
+	t.Setenv("STORGO_PULL_ID", "env-id")
+	flags := map[string]string{"p2p": "127.0.0.1:5", "publish_catalog": "false"}
+
+	got, err := Load(path, flags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Config{
+		DataDir: "file-data", HTTPAddr: "127.0.0.1:3", P2PAddr: "127.0.0.1:5",
+		PullFrom: "file:7000", PullID: "env-id",
+	}
+	if got != want {
+		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoadReadsNoFileUnlessNamed(t *testing.T) {
+	clearEnv(t)
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("config.yaml", []byte("data: unexpected\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != Default() {
+		t.Errorf("Load() = %+v, want %+v", got, Default())
+	}
+}
+
+func TestSampleFileMatchesDefaults(t *testing.T) {
+	clearEnv(t)
+	got, err := Load("../../config.yaml", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != Default() {
+		t.Errorf("sample = %+v, want %+v", got, Default())
+	}
+}
+
+func TestLoadRejectsInvalidFile(t *testing.T) {
+	clearEnv(t)
+	for name, tc := range map[string]struct{ content, want string }{
+		"malformed":       {"data: [", "yaml"},
+		"unknown key":     {"htp: 127.0.0.1:1", "htp"},
+		"invalid boolean": {"publish_catalog: maybe", "publish_catalog"},
+		"empty address":   {`http: ""`, "http"},
+		"nested value":    {"p2p:\n  port: 7000", "p2p"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeFile(t, tc.content)
+			_, err := Load(path, nil)
+			if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Load(%q) error = %v, want the path and %q", tc.content, err, tc.want)
+			}
+		})
+	}
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	if _, err := Load(missing, nil); err == nil || !strings.Contains(err.Error(), missing) {
+		t.Errorf("Load(missing) error = %v, want the path", err)
+	}
+}
