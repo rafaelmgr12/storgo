@@ -72,6 +72,22 @@ decision before implementation even if the proposed patch is small.
 Include reproduction steps and test results in the PR, and update affected
 guides alongside the change.
 
+### Where to make replication changes
+
+- [Node](../internal/node/node.go) owns startup and shutdown. Its
+  [peer](../internal/node/peer/) and [pull](../internal/node/pull/) packages
+  remain independent of the parent. The peer reads pages through
+  `CatalogReader`. The pull adapter translates peer errors and checks local
+  presence for the [manager](../internal/replication/manager.go).
+- Keep the manager focused on scheduling and scanning through `Source`
+  and `Local`. Put SQL in [catalog](../internal/catalog/), wire handling in
+  peer and verified object publication in [store](../internal/store/).
+  Follow the [migration and sqlc workflow](commands.md#catalog-migrations-and-sqlc)
+  when changing the schema or queries.
+- For setup changes, run both [Docker checks](docker.md#automated-test).
+  Test [switching Compose modes](docker.md#automatic-replication-with-rest-client)
+  with disposable data. Check that uploads stay local until selected.
+
 ### 1. Bug Reports and Feature Requests
 
 If you discover a bug or have an idea for a new feature, please [open an issue](https://github.com/rafaelmgr12/storgo/issues) before working on it. This helps avoid duplicate work and gives us a chance to discuss the changes or improvements.

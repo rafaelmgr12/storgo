@@ -89,3 +89,20 @@ build command, runtime image, Compose configuration and test script stayed
 unchanged. This validates the container runtime and manual operations.
 The repository Dockerfile and dependency download path still need the
 standard run above.
+
+### Compose workflow follow-up
+
+The [Compose plan](../plans/0003-compose-replication.md) adds a separate
+`make docker-e2e-replication` check. On Linux, both this check and
+`make docker-e2e` passed with the daemon from `06a7091` compiled on the
+host after `go mod verify` using `CGO_ENABLED=0 go build ./cmd/storgod`.
+A temporary Dockerfile copied that binary into the same Alpine runtime
+stage. The standard build still failed certificate verification at the
+Go proxy.
+
+With A offline, B remained ready and reported `unavailable`. After A
+returned, B received only the selected object. Recreating B after unsharing
+preserved its ID and bytes, and the new scan saw an empty catalog. The
+manual Compose project stayed up during both isolated checks. Two repeated
+runs encountered host port collisions in RootlessKit. The isolated projects
+cleaned up on failure and a subsequent run passed.

@@ -8,8 +8,10 @@ A sincronização de pastas torna esse controle simples no dia a dia.
 
 **Escopo atual.** A [v0.4](../ROADMAP.md#v04-completion-checks) armazena objetos
 imutáveis e os copia entre dispositivos escolhidos explicitamente em uma rede
-confiável. A experiência abaixo é uma proposta. As interfaces HTTP e P2P
-ainda não oferecem autenticação nem TLS.
+confiável. No [piloto da v0.5](../v0.5.md), um destino busca automaticamente
+os objetos selecionados. Só o destino confirma o recebimento. A experiência
+com pastas abaixo é uma proposta. HTTP e P2P ainda não oferecem autenticação
+nem TLS.
 
 ## A primeira pergunta que precisamos responder
 

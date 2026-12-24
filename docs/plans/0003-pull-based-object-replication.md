@@ -117,8 +117,9 @@ toolchains, platforms, revision and results in a verification record.
 - [x] Run the [page matrix](#page-matrix) and [outage scenario](#two-node-outage-scenario)
   against real nodes. Count page and object requests at the peer boundary
   with a test observer. Do not infer network traffic from deduplicated files.
-- [ ] Run the existing old/new binary matrix and the extra cases below.
-  Verify the [Docker build](../../Dockerfile) and the existing isolated
+- [x] Run the existing old/new binary matrix and the extra cases below.
+  See [compatibility results](../benchmarks/0003-pull-based-object-replication.md#functional-checks).
+- [ ] Verify the [Docker build](../../Dockerfile) and the existing isolated
   `make docker-e2e` walkthrough.
 - [x] Measure one warm, unchanged scan at 256, 512 and 4,096 IDs on loopback.
   Report page calls, object calls, duration and allocations per scan. Record

@@ -6,7 +6,9 @@ needs access to the Docker base images.
 
 | Goal | Command | What happens to the data |
 | --- | --- | --- |
-| Run all checks automatically | `make docker-e2e` | Uses a separate Compose project and removes its temporary volumes on exit. |
+| Try automatic replication | `make up-replication` and [replication.http](replication.http) | Reuses the same volumes and enables A's catalog and B's pull. |
+| Check automatic recovery | `make docker-e2e-replication` | Uses disposable volumes in an isolated project. |
+| Check manual transfers | `make docker-e2e` | Uses a separate Compose project and removes its temporary volumes on exit. |
 | Explore requests in [VS Code](#vs-code-rest-client) or with [curl](#curl-walkthrough) | `make up` | Keeps both nodes running. `make down` stops them and preserves their volumes. |
 
 HTTP and P2P have no authentication or TLS. Keep HTTP on loopback and
@@ -39,6 +41,64 @@ prints recent container logs and returns a nonzero exit status. The test
 removes its own containers, network, volumes and local Compose images,
 not the manual project's resources.
 
+The [automatic test](../scripts/docker-e2e-replication.sh) uses the same
+prerequisites and isolation. It selects one of two objects with B offline,
+starts B while A is unavailable and restores A. B must receive only the
+selected bytes. After unsharing and recreating B, the test checks an empty
+scan, persistent identities and retained bytes. Allow time for the real
+30-second interval. Each wait for a matching cycle has a 75-second limit.
+
+## Automatic replication with REST Client
+
+Run `make up-replication` from the repository root with Bash, GNU Make
+and Docker Compose v2. You can switch from a running `make up` project.
+Both commands use the same named volumes. Switching modes may recreate
+containers. Finish any active transfers first. **Previously selected objects
+become visible again when A resumes publication.**
+
+The [startup script](../scripts/up-replication.sh) applies
+[compose.pull.yaml](../compose.pull.yaml), waits for A's local readiness,
+reads its persisted `/data/node-id` inside the container and starts B with
+that ID and `node-a:7000`. This convenience assumes a trusted local Compose
+project. For separate machines, [verify the source ID independently](v0.5.md).
+
+1. Open [replication.http](replication.http) in VS Code with **REST Client**
+   by Huachao Mao. Use **Send Request** in order. Adjust the two HTTP URLs
+   if you chose custom ports.
+2. Upload once. A should return 201. Read the bytes on A and expect 404 on B.
+   The file reuses the ID from the named upload. Sending it again generates
+   a new payload and changes the ID used by every later step.
+3. Send the empty PUT to select the ID on A. A 200 with `{"shared":true}`
+   confirms that A saved the selection. Only B can confirm receipt.
+4. Retry the GET on B until it returns the same bytes. B scans on startup
+   and waits 30 seconds after each cycle. No manual transfer is needed.
+   Check `docker compose logs node-b` for [cycle results](v0.5.md#reading-a-pull-cycle).
+5. Send DELETE only after B returns 200. B should still serve the copy.
+   Removing an ID from the catalog leaves it readable by peers that know it.
+
+**Already uploaded a file?** Keep the original data volumes. Use the object
+`id` returned by the upload in place of `OBJECT_ID` below. The `node_id`
+from `/health` identifies a node, not a file.
+
+```http
+PUT http://127.0.0.1:8080/catalog/OBJECT_ID
+
+###
+GET http://127.0.0.1:8081/objects/OBJECT_ID
+```
+
+| Symptom | Next check |
+| --- | --- |
+| PUT returns 404 | Read the ID on A first. If the bytes exist, run `make up-replication` in the same project to enable publication. |
+| PUT returns 400 | Send a lowercase 64-character object ID and an empty body. |
+| B keeps returning 404 | Check B's logs for a completed scan after selection. With no `pull_cycle` events, confirm the project started in pull mode. |
+| Startup fails | Inspect `docker compose logs node-a node-b`. Check identity files, volume permissions, catalog errors and port conflicts. Preserve the data directories. |
+
+Use `make down` to stop either mode and keep data. Use `make up` to return
+to manual transfers. The next `make up-replication` reads A's current local
+identity and resumes the saved selections. If a volume was replaced,
+check [recovery instructions](v0.5.md#backup-and-restore) before reconnecting.
+
 ## Start the manual environment
 
 ```sh
@@ -56,7 +116,7 @@ request opens the P2P connection. For example, when asking A to replicate
 to B, use `peer=node-b:7000`, not `127.0.0.1:8081`.
 
 If a host port is busy, set `STORGO_NODE_A_PORT` or `STORGO_NODE_B_PORT`
-before `make up`, for example `export STORGO_NODE_B_PORT=18081`. Use the
+before either startup command, for example `export STORGO_NODE_B_PORT=18081`. Use the
 same shell for subsequent Compose commands and update the corresponding
 HTTP URL below or in the REST Client file. The P2P addresses stay the same.
 
