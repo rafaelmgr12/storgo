@@ -56,12 +56,12 @@ Show that selection never depends on enumerating the object store.
 
 **Depends on PR 1.** Wire the opt-in publisher into
 [serve](../../cmd/storgod/serve.go), [node construction](../../internal/node/node.go)
-and the [existing peer dispatcher](../../internal/node/transfer.go). Add a
+and the [existing peer dispatcher](../../internal/node/peer/transfer.go). Add a
 page client for tests and the subsequent manager.
 
 - [x] Implement `-publish-catalog`, `share`, `unshare`, the corresponding
   [client](../../internal/httpclient/client.go) and
-  [handler](../../internal/httpapi/handler.go). Cover flag precedence,
+  [selection handler](../../internal/httpapi/catalog.go). Cover flag precedence,
   disabled routes, status codes, repeated changes, bounded route labels and
   readback after unshare. Plain uploads stay out of the catalog.
 - [x] Implement the [TCP v1 extension](../tech-specs/0003-pull-based-object-replication.md#4-tcp-v1-extension)

@@ -1,6 +1,6 @@
 # Storgo — System Overview
 
-> **Marco de referência:** v0.4 — Reliability and Observability  
+> **Marco de referência:** v0.4 com o [piloto da v0.5](v0.5.md)
 > **Status:** Experimental  
 > **Linguagem:** Go  
 > **Arquitetura:** Armazenamento distribuído de objetos endereçados por conteúdo  
@@ -71,7 +71,10 @@ Storgo ainda não gerencia a distribuição por conta própria. Quem chama a API
 seleciona os nós, solicita as replicações e programa novas tentativas em caso
 de falha.
 
-Para experimentar esse fluxo, siga o [exemplo com dois nós](#17-execução-local).
+O [piloto da v0.5](v0.5.md) oferece pull automático opcional. A escolhe
+os objetos que anuncia. B busca as cópias ausentes quando ambos estão online.
+
+Para testar a replicação manual, siga o [exemplo com dois nós](#17-execução-local).
 
 ## 2. Objetivos do projeto
 
@@ -245,11 +248,14 @@ flowchart TD
     API[HTTP API]
     Node[Node]
     Identity[Identity]
-    Transfer[Transfer]
+    Transfer[internal/node/peer]
+    Adapter[internal/node/pull]
+    Manager[internal/replication]
+    Catalog[internal/catalog]
     Reconcile[Reconciliation]
     Store[Object Store]
-    PeerConn[Peer Connection]
-    Protocol[P2P Protocol]
+    PeerConn[internal/peerconn]
+    Protocol[pkg/p2p]
     Disk[(File System)]
     Remote[Remote Peer]
     Obs[Logs and Metrics]
@@ -264,6 +270,13 @@ flowchart TD
     Node --> Transfer
     Node --> Reconcile
     Reconcile --> Transfer
+    Node -->|publish| Catalog
+    Catalog --> Disk
+    Node -->|start| Manager
+    Manager -->|List, Fetch, Has| Adapter
+    Adapter -->|Has| Store
+    Adapter -->|List, Fetch| Transfer
+    Transfer -->|List| Catalog
     Transfer --> Store
     Transfer --> Protocol
     Transfer --> PeerConn
@@ -291,11 +304,19 @@ storgo/
 ├── config/
 │   └── config.go
 ├── internal/
+│   ├── catalog/
+│   │   ├── catalogdb/
+│   │   └── migrations/
 │   ├── cryptoutil/
 │   ├── httpapi/
 │   ├── httpclient/
+│   ├── legacy/
+│   │   └── store/
 │   ├── node/
+│   │   ├── peer/
+│   │   └── pull/
 │   ├── peerconn/
+│   ├── replication/
 │   ├── server/
 │   └── store/
 ├── pkg/
@@ -319,6 +340,11 @@ storgo/
 | [cmd/storgod/](../cmd/storgod/) | Ponto de entrada do serviço atual e da CLI. |
 | [cmd/storgo/](../cmd/storgo/) | Implementação experimental original. |
 | [internal/node/](../internal/node/) | Coordenação das operações do nó. |
+| [internal/node/peer/](../internal/node/peer/) | Mensagens de objetos, validação das páginas remotas e transferências verificadas. |
+| [internal/node/pull/](../internal/node/pull/) | Configuração da origem, consulta de presença local e tradução de erros. |
+| [internal/replication/](../internal/replication/) | Varreduras sequenciais, agendamento e logs dos ciclos. |
+| [internal/catalog/](../internal/catalog/) | Seleção explícita, migrações SQLite e consultas com sqlc. |
+| [internal/legacy/store/](../internal/legacy/store/) | Armazenamento por chave do servidor legado. |
 | [internal/store/](../internal/store/) | Armazenamento e integridade dos objetos. |
 | [internal/httpapi/](../internal/httpapi/) | Servidor HTTP, endpoints e observabilidade. |
 | [internal/httpclient/](../internal/httpclient/) | Cliente HTTP utilizado pela CLI. |
@@ -364,6 +390,8 @@ storgod put
 storgod get
 storgod replicate
 storgod fetch
+storgod share
+storgod unshare
 ```
 
 ### 6.2. Node
@@ -374,6 +402,8 @@ o armazenamento local às funcionalidades distribuídas.
 | Operação | Responsabilidade |
 | --- | --- |
 | `New` | Inicializar o nó e iniciar a escuta P2P. |
+| `NewWithOptions` | Iniciar a publicação, o pull automático ou ambos conforme a configuração. |
+| `SetShared` | Alterar a seleção local. |
 | `Put` | Armazenar um objeto localmente. |
 | `Get` | Recuperar um objeto local. |
 | `PeerID` | Consultar a identidade declarada por um peer. |
@@ -382,7 +412,7 @@ o armazenamento local às funcionalidades distribuídas.
 | `Reconcile` | Replicar um objeto para uma lista de peers. |
 | `Ready` | Verificar disponibilidade local. |
 | `ReplicationStats` | Consultar estatísticas de replicação. |
-| `Close` | Encerrar a escuta P2P e aguardar as conexões recebidas. |
+| `Close` | Cancelar o pull, encerrar a escuta, aguardar o pull e fechar o catálogo após as alterações pendentes. |
 
 ### 6.3. Identity
 
@@ -413,11 +443,11 @@ incompletos. Não precisa conhecer detalhes de HTTP ou TCP.
 
 ### 6.5. Transfer
 
-O componente de [transferência](../internal/node/transfer.go) coordena o envio
+O componente de [transferência](../internal/node/peer/transfer.go) coordena o envio
 e recebimento de objetos, valida cabeçalhos, aplica limites de tamanho,
-processa confirmações e consulta a identidade de peers.
+processa confirmações e delega a gravação ao armazenamento local.
 
-Ele depende de um contrato privado de armazenamento com duas operações:
+A interface `peer.Store` exige duas operações.
 
 - `OpenVerified`: abre e verifica o objeto antes do envio.
 - `PutVerified`: verifica os dados recebidos antes de publicá-los.
@@ -450,6 +480,14 @@ seguintes. O cancelamento interrompe novas tentativas.
 
 A operação não compara catálogos nem mantém um processo contínuo em segundo
 plano. Cada chamada solicita novos envios do objeto indicado.
+
+O [pull opcional](v0.5.md) funciona de forma independente. O
+[gerenciador](../internal/replication/manager.go) inicia uma varredura
+imediatamente e aguarda 30 segundos após cada ciclo. O [adaptador](../internal/node/pull/adapter.go)
+consulta a presença local e chama o protocolo, que verifica a identidade
+esperada a cada página e download. O nó fornece ao protocolo apenas
+a interface de leitura `CatalogReader`. Ele controla as alterações de
+seleção e contabiliza somente os envios nos contadores de replicação.
 
 ## 7. Armazenamento de objetos
 
@@ -575,14 +613,15 @@ não no campo de tamanho do frame.
 
 ### 8.2. Tipos de mensagens
 
-As mensagens são definidas em [protocol.go](../internal/node/protocol.go)
-e processadas em [transfer.go](../internal/node/transfer.go).
+As mensagens são definidas em [protocol.go](../internal/node/peer/protocol.go)
+e processadas em [transfer.go](../internal/node/peer/transfer.go).
 
 | Mensagem | Finalidade |
 | --- | --- |
 | `hello` | Consultar a identidade declarada por um peer. |
 | `put` | Solicitar armazenamento de um objeto. |
 | `get` | Solicitar recuperação de um objeto. |
+| `catalog` / `catalog_page` | Solicitar ou devolver [até 256 IDs selecionados por página](../internal/node/peer/catalog.go). |
 | `object` | Informar o envio dos bytes de um objeto. |
 | `ok` | Confirmar uma operação. |
 | `error` | Informar uma falha. |
@@ -754,6 +793,9 @@ repetir a operação para o mesmo ID se as cópias existentes forem válidas.
 As rotas são implementadas em [handler.go](../internal/httpapi/handler.go)
 e [observability.go](../internal/httpapi/observability.go).
 
+O [handler de seleção](../internal/httpapi/catalog.go) retorna 404 quando
+a publicação está desativada. As métricas usam o mesmo mapa de rotas da API.
+
 ### 10.1. Endpoints disponíveis
 
 | Método | Endpoint | Descrição |
@@ -763,6 +805,8 @@ e [observability.go](../internal/httpapi/observability.go).
 | `GET` | `/metrics` | Consultar métricas Prometheus. |
 | `POST` | `/objects` | Armazenar os bytes do corpo da requisição. |
 | `GET` | `/objects/{id}` | Recuperar os bytes de um objeto local. |
+| `PUT` | `/catalog/{id}` | Anunciar um objeto existente. |
+| `DELETE` | `/catalog/{id}` | Remover a seleção e manter os bytes armazenados. |
 | `POST` | `/replicate/{id}?peer=host:port` | Replicar para um peer. |
 | `POST` | `/fetch/{id}?peer=host:port` | Buscar um objeto em um peer. |
 | `POST` | `/reconcile/{id}` | Replicar para os peers do corpo JSON. |
@@ -1063,9 +1107,9 @@ vida dos nós.
 ### 16.1. Principais cenários
 
 - [Escritas concorrentes, deduplicação e integridade](../internal/store/object_store_test.go).
-- [Publicação verificada](../internal/store/put_verified_test.go) e [falhas de escrita em disco](../internal/store/write_failure_test.go).
-- [Transferências interrompidas e cancelamento de operações](../internal/node/node_test.go).
-- [Objetos vazios, limite de 64 MiB e perda de confirmação](../internal/node/receive_test.go).
+- [Publicação verificada](../internal/store/verified_test.go) e [falhas de escrita em disco](../internal/store/write_failure_test.go).
+- [Encerramento durante a recepção](../internal/node/node_test.go) e [cancelamento de chamadas](../internal/node/hello_test.go).
+- [Objetos vazios, limite de 64 MiB e perda de confirmação](../internal/node/transfer_test.go).
 - [Peer indisponível e falhas parciais de reconciliação](../internal/node/reconcile_test.go).
 - [Reinicialização abrupta](../internal/node/restart_test.go).
 - [Compatibilidade entre versões](../cmd/storgod/compatibility_test.go).
@@ -1371,6 +1415,7 @@ etapas e explicam por que adiar a descoberta de nós e os estudos de escala.
 | [v0.2 — Storage Nodes](./v0.2.md) | Comunicação e transferências. |
 | [v0.3 — Developer Experience](./v0.3.md) | API HTTP, CLI e configuração. |
 | [v0.4 — Observability](./v0.4-observability.md) | Métricas e reconciliação. |
+| [v0.5 — Automatic Replication](./v0.5.md) | Seleção no catálogo e recuperação. |
 | [Commands](./commands.md) | Comandos de desenvolvimento. |
 
 ### Arquitetura e planejamento

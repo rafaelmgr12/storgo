@@ -78,7 +78,7 @@ from a page. Ordinary upload and incoming transfers never select an ID.
 **Trust boundary.** Keep the HTTP administration listener on loopback for
 the pilot. With publishing enabled, anyone who can reach it can change
 the selection. Any reachable peer
-can read a published catalog. The [manual get path](../../internal/node/transfer.go)
+can read a published catalog. The [manual get path](../../internal/node/peer/transfer.go)
 still serves known IDs independently of membership. Identity comparisons
 catch configuration mistakes. They provide no authentication or encryption.
 
@@ -90,18 +90,20 @@ flowchart TD
     N -->|Publishing enabled| C["internal/catalog"]
     C --> DB[("catalog.db")]
     N -->|Pull enabled| M["internal/replication"]
-    M -->|Page and Fetch| P["Source adapter in node"]
-    M -->|Has| L["Local adapter in node"]
-    P -->|Page| Call["p2p.Call"]
-    P -->|Fetch| T["Verified transfer"]
+    M -->|List, Fetch, Has| P["internal/node/pull"]
+    P -->|List and Fetch| T["internal/node/peer"]
+    T -->|Catalog pages| Call["p2p.Call"]
+    T -->|Serve selected IDs| C
     T --> S["ObjectStore"]
-    L --> S
+    P -->|Has| S
 ```
 
-The [node](../../internal/node/node.go) wires dependencies. Keep
-`node.New(root, addr)` as the disabled default. Add a context-aware
-constructor for configured service startup. Neither new package imports
-`internal/node`. The manager consumes these internal Go contracts.
+The [node](../../internal/node/node.go) wires dependencies and owns shutdown.
+`node.New` keeps both roles disabled. `node.NewWithOptions` starts the
+configured roles. The [pull adapter](../../internal/node/pull/adapter.go)
+maps identity and protocol errors from [peer](../../internal/node/peer/)
+to manager errors. Neither subpackage imports the parent.
+The manager consumes these internal Go contracts.
 
 ```go
 type Page struct {
@@ -249,7 +251,7 @@ frame payload. The last line illustrates a disabled publisher.
 - A legacy peer can return `unknown request`. Treat that as unavailable.
   Do not fall back to listing local objects, changing the source or pushing.
 - Each automatic fetch opens its own connection. In the existing
-  [fetch path](../../internal/node/transfer.go), check the claimed source
+  [fetch path](../../internal/node/peer/transfer.go), check the claimed source
   again on every successful object header before passing bytes to
   `PutVerified`. A missing or different source ID on that header aborts
   the cycle. Explicit error frames are object failures. Keep the manual

@@ -13,7 +13,7 @@
 
 **Keep the current API experimental.** The [echo](../peer-messaging.md#run-and-change-a-reply)
 works outside the Storgo module using only the public package and the Go
-standard library. [Node.PeerID](../../internal/node/protocol.go) uses the
+standard library. [Node.PeerID](../../internal/node/node.go) uses the
 same `Call` function. Both the public listener and the Storgo dispatcher
 use [one TCP implementation](../../internal/peerconn) for deadlines,
 cancellation and shutdown. There is no second listener on the node port.

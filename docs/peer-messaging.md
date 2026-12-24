@@ -98,7 +98,8 @@ binary messages with peers that understand them.
 - A lost reply can follow a completed operation. Call never retries.
   Check whether repeating the operation is safe before trying again.
 
-Storgo's [Node.PeerID](../internal/node/protocol.go) uses the same
-`p2p.Call` API and includes the local node ID in its hello. The node
+Storgo's [Node.PeerID](../internal/node/node.go) delegates to the
+[peer protocol](../internal/node/peer/protocol.go), which uses `p2p.Call`
+and includes the local node ID in its hello. The node
 accepts both forms. [Object transfers](v0.2.md#transfer-ownership) use
 the same port and stream the object body separately from control frames.
