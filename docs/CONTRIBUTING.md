@@ -100,41 +100,94 @@ When submitting an issue:
 
 ### 2. Pull Requests
 
-When you're ready to submit your contribution, follow these steps:
+1. **Branch from `master`.** Name the branch `type/short-description`, such as
+   `feat/p2p-listen` or `docs/peerconn-outbound`.
+2. **Make one change in one domain.** See [Scope and size](#scope-and-size).
+3. **Run the checks** that apply. Start with `make check`.
+4. **Open the PR** with the title and description below.
 
-1. **Create a New Branch**:
-   - Always create a new branch for your changes. Use a descriptive name for your branch:
+#### Scope and size
 
-     ```bash
-     git checkout -b feature/short-description
-     ```
+**One PR has one purpose, stays in one domain and becomes one commit.**
 
-2. **Make Your Changes**:
-   - Implement your changes in the new branch. Ensure your code adheres to the project's coding standards.
+A domain is one responsibility, such as storage, the peer protocol, the catalog
+or the HTTP API. Scope comes first and size is the warning sign: 150 lines that
+change two domains for different reasons are worse than 350 lines about one.
+Touching a caller so that the change compiles does not add a domain.
 
-3. **Test Your Changes**:
-   - Run the existing test suite and, if needed, write new tests for the code you've added:
+- Aim for up to 200 changed lines, counting additions and deletions.
+- Treat 300 as the limit. Above it, split the work or explain in the
+  description why it must stay together.
+- Do not count generated code, `go.sum` or files that only moved. Move files in
+  one PR and change their behavior in another.
+- Count tests and keep them with the code they cover. Do not move them to
+  another PR to fit the limit.
 
-     ```bash
-     make check
-     ```
+To split a feature, look for the order in which it can be built: storage, then
+protocol, then API, then documentation. If you need "and" to describe the PR,
+it is probably two.
 
-4. **Commit Your Changes**:
-   - Write meaningful and descriptive commit messages:
+#### Titles and commits
 
-     ```bash
-     git commit -m "Add short description of the changes"
-     ```
+Write `type(scope): result` in lowercase, with an imperative verb and no final
+period. PRs are squashed, so the title becomes the commit on `master`.
 
-5. **Push Your Changes**:
-   - Push your branch to your fork:
+| Type | Use for |
+| --- | --- |
+| `feat` | New behavior |
+| `fix` | A bug fix |
+| `refactor` | Structure only, same behavior |
+| `test` | Tests only |
+| `docs` | Documentation only |
+| `chore` | Tooling, build and developer workflow |
 
-     ```bash
-     git push origin feature/short-description
-     ```
+The scope is the package or area, such as `node`, `peerconn` or `catalog`.
+Omit it if the change has no single area. Name the result, not the activity.
 
-6. **Submit a Pull Request**:
-   - Go to the original repository and submit a pull request from your branch. Provide a detailed explanation of what your pull request does and reference the issue it addresses (if applicable).
+- Good: `feat(peerconn): own bounded inbound TCP streams and listener shutdown`
+- Vague: `refactor: improve code`
+
+#### Stacked PRs
+
+Use a stack when one feature needs several PRs that depend on each other.
+
+- Each PR builds and passes its checks without the ones above it.
+- Base the first PR on `master` and each of the others on the branch below it.
+- Prefix the titles with the position, such as `[2/4]`, and link the PR below in
+  the description. Drop the prefix from the squash commit.
+- Merge from the bottom up. After changing a lower PR, update those above it.
+
+GitHub supports [stacked pull requests](https://docs.github.com/en/pull-requests/how-tos/stacked-pull-requests)
+natively. The `gh stack` extension is optional. It creates the branches and
+rebases them for you.
+
+#### During review
+
+Open the PR with one commit. Push fixes as new commits so reviewers can see what
+changed since their last read. The squash merge turns them into one commit.
+Rewrite a branch under review only to update a stack, and say so in the PR.
+
+#### Description
+
+Follow the [PR template](../.github/pull_request_template.md):
+
+- **Context.** Say why the change is needed. Link the issue, plan or RFC.
+- **Changes.** Describe behavior and decisions. The diff already lists files.
+- **Verification.** Give the commands you ran, the platform and the results.
+  Say what you did not run and why.
+- **Limits.** Mention risks, compatibility, rollback and follow-up work, or
+  remove the section.
+
+A bug fix includes the steps to reproduce it. A performance claim includes
+measurements from before and after.
+
+#### Ready to merge
+
+- It has one purpose, and any size above 300 lines is explained.
+- CI passes and review comments are resolved.
+- New behavior and fixed bugs have tests.
+- Affected guides match the code.
+- Protocol, schema and public API changes have an accepted design document.
 
 ### 3. Code Style
 
