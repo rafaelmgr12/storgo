@@ -7,7 +7,7 @@ records the results and the pending first-use check.
 [RFC 0003](rfcs/0003-pull-based-object-replication.md) defines automatic
 replication for v0.5. The [pilot](v0.5.md) is ready for local testing.
 The [verification record](benchmarks/0003-pull-based-object-replication.md)
-lists the remaining release checks.
+lists the remaining release check.
 
 **[First sync test](product/vision.md).** Can someone save a file on a laptop while their
 desktop is off, then tell when that version is available in the desktop
@@ -170,8 +170,8 @@ remain separate concerns.
 Use the [Compose pilot](docker.md#automatic-replication-with-rest-client) for
 manual testing. Run `make docker-e2e-replication` to exercise an outage.
 The [verification record](benchmarks/0003-pull-based-object-replication.md)
-still calls for the standard Docker build and manual-transfer test, plus
-the full `make check` on macOS.
+includes the standard Docker build and manual-transfer test. It still calls
+for the full `make check` on macOS.
 
 ### v0.6 — One-way folder sync
 

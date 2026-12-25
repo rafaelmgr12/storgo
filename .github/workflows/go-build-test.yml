@@ -32,11 +32,10 @@ jobs:
         run: |
           go mod download
 
-      # Run tests
-      - name: Run Tests
+      # Run vet, tests, race checks and the storgod build
+      - name: Run make check
         run: |
-          go test ./...
-          go test -race ./...
+          make check
 
       # Build the project
       - name: Build

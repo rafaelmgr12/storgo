@@ -5,10 +5,9 @@ sentinel and never fetched A's unselected object. The next unchanged scan
 made one catalog request and zero object requests. The
 [operator guide](../v0.5.md) reproduces this flow with a single file.
 
-**Release checks still open.** Repeat `make docker-e2e` with the unmodified
-Dockerfile in an environment that trusts the Go module proxy. Run the
-complete `make check` target on macOS. The existing macOS CI job runs
-tests, race detection and builds but omits the separate vet step.
+**Release check still open.** Run the complete `make check` target on macOS.
+The CI job now runs it on Linux and macOS. Record the first passing run here.
+The [standard Docker build](#standard-docker-build) has passed.
 
 ## Reproduce
 
@@ -87,8 +86,8 @@ budget the temporary build stage used a single `COPY . .` in place of
 the individual source copies and included `vendor/`. The CGO-disabled
 build command, runtime image, Compose configuration and test script stayed
 unchanged. This validates the container runtime and manual operations.
-The repository Dockerfile and dependency download path still need the
-standard run above.
+The [standard build](#standard-docker-build) later covered the repository
+Dockerfile and its dependency download path.
 
 ### Compose workflow follow-up
 
@@ -106,3 +105,12 @@ preserved its ID and bytes, and the new scan saw an empty catalog. The
 manual Compose project stayed up during both isolated checks. Two repeated
 runs encountered host port collisions in RootlessKit. The isolated projects
 cleaned up on failure and a subsequent run passed.
+
+### Standard Docker build
+
+On 2026-12-25, `make docker-e2e` and `make docker-e2e-replication` passed on
+Linux/amd64 at [89d5116](https://github.com/rafaelmgr12/storgo/tree/89d5116)
+with the unmodified Dockerfile and Docker 29.10.2. The build downloaded its
+modules from `proxy.golang.org`. The test network intercepts TLS, so the local
+`golang:1.26-alpine` image also carried that network's CA certificate.
+Certificate verification stayed on. `make check` passed on the same commit.
