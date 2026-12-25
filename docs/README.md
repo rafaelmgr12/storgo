@@ -27,6 +27,7 @@ for the command list.
 - [Current roadmap](ROADMAP.md) — v0.5 complete, v0.6 proposed
 - [RFC 0006 — One-way folder sync](rfcs/0006-one-way-folder-sync.md) — accepted
 - [Tech Spec 0006 — One-way folder sync](tech-specs/0006-one-way-folder-sync.md) — proposed
+- [Implementation Plan 0006 — One-way folder sync](plans/0006-one-way-folder-sync.md) — proposed
 - [RFC 0005 — HTTP routing and middleware](rfcs/0005-http-routing.md) — accepted
 - [Tech Spec 0005 — HTTP routing and middleware](tech-specs/0005-http-routing.md) — proposed
 - [Implementation Plan 0005 — HTTP routing and middleware](plans/0005-http-routing.md) — proposed
