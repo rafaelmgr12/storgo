@@ -8,7 +8,8 @@ import (
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
 
-func (h *handler) selection(w http.ResponseWriter, r *http.Request, id string) {
+func (h *handler) selection(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("*")
 	if !h.node.Publishing() {
 		failure(w, http.StatusNotFound, "not found")
 		return

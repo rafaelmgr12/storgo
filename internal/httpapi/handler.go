@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/rafaelmgr12/storgo/internal/node"
 	"github.com/rafaelmgr12/storgo/internal/store"
@@ -19,61 +18,11 @@ type handler struct {
 	node *node.Node
 }
 
-// NewHandler returns a handler for the supplied node. It provides no
-// authentication and must only be exposed to trusted clients.
-func NewHandler(n *node.Node) http.Handler {
-	return &handler{node: n}
+func (h *handler) health(w http.ResponseWriter, _ *http.Request) {
+	respond(w, http.StatusOK, map[string]string{"status": "ok", "node_id": h.node.ID})
 }
 
-// matchRoute also supplies bounded route names for logs and metrics.
-// Keep object IDs separate from those names, even for invalid paths.
-func matchRoute(path string) (route, id string) {
-	switch path {
-	case "/health", "/ready", "/metrics", "/objects":
-		return path, ""
-	}
-	for _, prefix := range []string{"/catalog/", "/objects/", "/replicate/", "/fetch/", "/reconcile/"} {
-		if id, ok := strings.CutPrefix(path, prefix); ok {
-			return prefix + "{id}", id
-		}
-	}
-	return "other", ""
-}
-
-func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	route, id := matchRoute(r.URL.Path)
-	if route == "/catalog/{id}" {
-		h.selection(w, r, id)
-		return
-	}
-	switch r.Method + " " + route {
-	case "GET /health":
-		respond(w, http.StatusOK, map[string]string{"status": "ok", "node_id": h.node.ID})
-	case "GET /ready":
-		h.ready(w)
-	case "POST /objects":
-		h.put(w, r)
-	case "GET /objects/{id}":
-		h.get(w, id)
-	case "POST /replicate/{id}":
-		transfer(w, r, id, h.node.Replicate)
-	case "POST /fetch/{id}":
-		transfer(w, r, id, h.node.Fetch)
-	case "POST /reconcile/{id}":
-		h.reconcile(w, r, id)
-	default:
-		switch route {
-		case "/objects/{id}":
-			methodNotAllowed(w, http.MethodGet)
-		case "/replicate/{id}", "/fetch/{id}", "/reconcile/{id}":
-			methodNotAllowed(w, http.MethodPost)
-		default:
-			failure(w, http.StatusNotFound, "not found")
-		}
-	}
-}
-
-func (h *handler) ready(w http.ResponseWriter) {
+func (h *handler) ready(w http.ResponseWriter, _ *http.Request) {
 	if err := h.node.Ready(); err != nil {
 		failure(w, http.StatusServiceUnavailable, "node not ready")
 		return
@@ -95,7 +44,7 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusCreated, map[string]string{"id": id})
 }
 
-func (h *handler) get(w http.ResponseWriter, id string) {
+func (h *handler) get(w http.ResponseWriter, _ *http.Request, id string) {
 	reader, err := h.node.Get(id)
 	if err != nil {
 		switch {
@@ -113,17 +62,19 @@ func (h *handler) get(w http.ResponseWriter, id string) {
 	_, _ = io.Copy(w, reader)
 }
 
-func transfer(w http.ResponseWriter, r *http.Request, id string, op func(context.Context, string, string) error) {
-	peer := r.URL.Query().Get("peer")
-	if peer == "" {
-		failure(w, http.StatusBadRequest, "peer is required")
-		return
+func transfer(op func(context.Context, string, string) error) idHandler {
+	return func(w http.ResponseWriter, r *http.Request, id string) {
+		peer := r.URL.Query().Get("peer")
+		if peer == "" {
+			failure(w, http.StatusBadRequest, "peer is required")
+			return
+		}
+		if err := op(r.Context(), peer, id); err != nil {
+			failure(w, http.StatusBadGateway, "peer operation failed")
+			return
+		}
+		respond(w, http.StatusOK, map[string]string{"id": id})
 	}
-	if err := op(r.Context(), peer, id); err != nil {
-		failure(w, http.StatusBadGateway, "peer operation failed")
-		return
-	}
-	respond(w, http.StatusOK, map[string]string{"id": id})
 }
 
 func (h *handler) reconcile(w http.ResponseWriter, r *http.Request, id string) {
