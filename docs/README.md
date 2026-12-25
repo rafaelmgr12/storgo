@@ -24,7 +24,7 @@ for the command list.
 ## Project planning
 
 - Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
-- [Current roadmap](ROADMAP.md) — v0.4 complete, v0.5 pilot under verification
+- [Current roadmap](ROADMAP.md) — v0.5 complete, v0.6 proposed
 - [RFC 0005 — HTTP routing and middleware](rfcs/0005-http-routing.md) — proposed
 - [Tech Spec 0005 — HTTP routing and middleware](tech-specs/0005-http-routing.md) — proposed
 - [Implementation Plan 0005 — HTTP routing and middleware](plans/0005-http-routing.md) — proposed

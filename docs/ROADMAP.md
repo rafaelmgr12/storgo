@@ -1,13 +1,13 @@
 # Storgo roadmap
 
-**v0.4 is complete.** All five [completion checks](#v04-completion-checks)
-are done. Storgo uses the [experimental Go messaging API](peer-messaging.md)
+**v0.5 is complete.** One node can [pull selected objects](v0.5.md) from
+another. All five [v0.4 completion checks](#v04-completion-checks) are done. Storgo uses the [experimental Go messaging API](peer-messaging.md)
 for peer identity requests. The [adoption review](rfcs/0002-peer-messaging.md#adoption-review)
 records the results and the pending first-use check.
 [RFC 0003](rfcs/0003-pull-based-object-replication.md) defines automatic
-replication for v0.5. The [pilot](v0.5.md) is ready for local testing.
-The [verification record](benchmarks/0003-pull-based-object-replication.md)
-lists the remaining release checks.
+replication for v0.5. The
+[verification record](benchmarks/0003-pull-based-object-replication.md)
+lists the completed release checks.
 
 **[First sync test](product/vision.md).** Can someone save a file on a laptop while their
 desktop is off, then tell when that version is available in the desktop
@@ -22,7 +22,7 @@ identify the latest copy, explain pending work and recover from failure.
 | [v0.2 — Distributed storage](v0.2.md) | Implemented | Push and fetch whole objects between explicitly selected nodes. |
 | [v0.3 — Developer experience](v0.3.md) | Implemented | Run nodes and use the CLI, HTTP API or Compose walkthrough. |
 | [v0.4 — Reliability and observability](v0.4-observability.md) | Implemented | Inspect HTTP requests and individual push outcomes, and reconcile explicit peers. |
-| [v0.5 — Automatic replication](#v05--automatic-replication) | Under verification | Pull missing objects from one configured source after a restart or outage. |
+| [v0.5 — Automatic replication](#v05--automatic-replication) | Implemented | Pull missing objects from one configured source after a restart or outage. |
 | [v0.6 — One-way folder sync](#v06--one-way-folder-sync) | Proposed | Open the latest delivered file on the desktop and see any conflicts. |
 | [v0.7 — Secure pairing](#v07--secure-pairing) | Proposed | Approve or revoke devices and limit their access to specific folders. |
 | [v0.8 — Self-hosted delivery](#v08--self-hosted-delivery) | Proposed | Store a file on a third device when the laptop and desktop are never online together. |
@@ -170,8 +170,8 @@ remain separate concerns.
 Use the [Compose pilot](docker.md#automatic-replication-with-rest-client) for
 manual testing. Run `make docker-e2e-replication` to exercise an outage.
 The [verification record](benchmarks/0003-pull-based-object-replication.md)
-still calls for the standard Docker build and manual-transfer test, plus
-the full `make check` on macOS.
+covers the standard Docker build, the manual-transfer test and the full
+`make check` on macOS.
 
 ### v0.6 — One-way folder sync
 

@@ -1,6 +1,6 @@
 # Storgo — System Overview
 
-> **Marco de referência:** v0.4 com o [piloto da v0.5](v0.5.md)
+> **Marco de referência:** v0.5 com [pull automático opcional](v0.5.md)
 > **Status:** Experimental  
 > **Linguagem:** Go  
 > **Arquitetura:** Armazenamento distribuído de objetos endereçados por conteúdo  
@@ -1327,7 +1327,7 @@ Eles não representam necessariamente versões publicadas.
 | v0.3 | Developer Experience | Implementado |
 | v0.4 | Reliability and Observability | Implementado |
 | RFC 0002 | Reusable Peer Messaging | Selecionado para protótipo |
-| v0.5 | [Automatic Replication](v0.5.md) | Em verificação |
+| v0.5 | [Automatic Replication](v0.5.md) | Implementado |
 | v0.6 | One-way Folder Sync | Proposto |
 
 ### 18.1. v0.1 — Local Storage
