@@ -20,7 +20,7 @@ func TestObservabilityAndReadiness(t *testing.T) {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer
-	h := Observe(NewHandler(n), slog.New(slog.NewJSONHandler(&logs, nil)))
+	h := NewObservedHandler(n, slog.New(slog.NewJSONHandler(&logs, nil)))
 	request := func(method, path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
 		w := httptest.NewRecorder()
@@ -31,9 +31,17 @@ func TestObservabilityAndReadiness(t *testing.T) {
 		t.Fatalf("ready: %d", got)
 	}
 	request(http.MethodGet, "/objects/secret-id?peer=secret-host")
+	request(http.MethodPut, "/catalog/secret-id")
+	request(http.MethodGet, "/unknown/secret-id")
+	request(http.MethodGet, "/objects")
 	m := request(http.MethodGet, "/metrics")
 	if !strings.Contains(m.Body.String(), `storgo_http_requests_total{method="GET",route="/objects/{id}",status="4xx"} 1`) {
 		t.Fatalf("metrics: %s", m.Body.String())
+	}
+	for _, label := range []string{`route="/catalog/{id}"`, `route="other"`, `route="/objects",status="4xx"`} {
+		if !strings.Contains(m.Body.String(), label) {
+			t.Errorf("metrics missing %s: %s", label, m.Body)
+		}
 	}
 	if strings.Contains(m.Body.String(), "secret") || strings.Contains(logs.String(), "secret") {
 		t.Fatal("unbounded or sensitive URL data was exposed")
@@ -43,6 +51,28 @@ func TestObservabilityAndReadiness(t *testing.T) {
 	}
 	if got := request(http.MethodGet, "/ready").Code; got != 503 {
 		t.Fatalf("closed node ready: %d", got)
+	}
+}
+
+func TestObservedHandlerRecordsRejectedRequests(t *testing.T) {
+	var logs bytes.Buffer
+	reject := func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+		})
+	}
+	h := NewObservedHandler(&node.Node{}, slog.New(slog.NewJSONHandler(&logs, nil)), reject)
+	for _, path := range []string{"/health", "/metrics"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusForbidden || w.Body.Len() != 0 {
+			t.Errorf("GET %s = %d %q, want 403 with empty body", path, w.Code, w.Body)
+		}
+	}
+	for _, field := range []string{`"route":"other"`, `"status":403`, `"duration_ms":`} {
+		if strings.Count(logs.String(), field) != 2 {
+			t.Errorf("expected %s for both rejections, got %s", field, &logs)
+		}
 	}
 }
 
@@ -71,11 +101,23 @@ func TestReplicationMetrics(t *testing.T) {
 	}
 
 	var logs bytes.Buffer
-	h := Observe(NewHandler(sender), slog.New(slog.NewJSONHandler(&logs, nil)))
+	mark := func(name string) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Add("X-Test", name)
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	h := NewObservedHandler(sender, logger, mark("one"), mark("two"))
 	request := func(method, path, body string, status int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if order := strings.Join(w.Header().Values("X-Test"), ","); order != "one,two" {
+			t.Fatalf("%s %s middleware order = %q, want one,two", method, path, order)
+		}
 		if w.Code != status {
 			t.Fatalf("%s %s: got %d, want %d: %s", method, path, w.Code, status, w.Body)
 		}

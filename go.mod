@@ -3,6 +3,7 @@ module github.com/rafaelmgr12/storgo
 go 1.26.0
 
 require (
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/spf13/viper v1.19.0
 	modernc.org/sqlite v1.34.5
 )

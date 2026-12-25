@@ -14,6 +14,7 @@ import (
 
 type metricKey struct{ method, route, status string }
 type metrics struct {
+	logger   *slog.Logger
 	mu       sync.Mutex
 	requests map[metricKey]uint64
 }
@@ -36,46 +37,24 @@ func (w *responseStatus) Write(p []byte) (int, error) {
 	return w.ResponseWriter.Write(p)
 }
 
-type replicationReporter interface {
-	ReplicationStats() node.ReplicationStats
-}
-
-func (h *handler) ReplicationStats() node.ReplicationStats {
-	return h.node.ReplicationStats()
-}
-
-// Observe logs HTTP requests and exports low-cardinality Prometheus counters at
-// /metrics. Handlers that provide ReplicationStats also expose outbound pushes.
-// Raw URLs, object IDs and peer addresses are not logged or labeled.
-func Observe(next http.Handler, logger *slog.Logger) http.Handler {
-	if logger == nil {
-		logger = slog.Default()
-	}
-	m := &metrics{requests: make(map[metricKey]uint64)}
+func (m *metrics) observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		route, _ := matchRoute(r.URL.Path)
 		method := r.Method
 		if method != http.MethodGet && method != http.MethodPost {
 			method = "OTHER"
 		}
 		wrapped := &responseStatus{ResponseWriter: w}
-		if r.URL.Path == "/metrics" && r.Method == http.MethodGet {
-			m.write(wrapped)
-			if reporter, ok := next.(replicationReporter); ok {
-				writeReplicationMetrics(wrapped, reporter.ReplicationStats())
-			}
-		} else {
-			next.ServeHTTP(wrapped, r)
-		}
+		next.ServeHTTP(wrapped, r)
 		if wrapped.status == 0 {
 			wrapped.status = http.StatusOK
 		}
+		route := routeLabel(r)
 		status := fmt.Sprintf("%dxx", wrapped.status/100)
 		m.mu.Lock()
 		m.requests[metricKey{method, route, status}]++
 		m.mu.Unlock()
-		logger.Info("http request", "method", method, "route", route, "status", wrapped.status, "duration_ms", time.Since(start).Milliseconds())
+		m.logger.Info("http request", "method", method, "route", route, "status", wrapped.status, "duration_ms", time.Since(start).Milliseconds())
 	})
 }
 

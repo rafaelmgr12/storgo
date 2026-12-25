@@ -45,5 +45,5 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	}
 
 	fmt.Fprintf(out, "node %s listening on P2P %s and HTTP %s\n", n.ID, n.Addr(), listener.Addr())
-	return httpapi.Serve(ctx, listener, httpapi.Observe(httpapi.NewHandler(n), logger))
+	return httpapi.Serve(ctx, listener, httpapi.NewObservedHandler(n, logger))
 }

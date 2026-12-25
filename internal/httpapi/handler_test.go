@@ -97,6 +97,9 @@ func TestTransferHTTPFailures(t *testing.T) {
 		status       int
 	}{
 		{"GET", "/objects/invalid", nil, 400},
+		{"GET", "/objects/", nil, 400},
+		{"GET", "/objects/a/b", nil, 400},
+		{"GET", "/objects%2Fa%2Fb", nil, 400},
 		{"POST", "/objects", iotest.ErrReader(io.ErrUnexpectedEOF), 500},
 		{"GET", "/objects/" + missing, nil, 404},
 		{"POST", "/objects", io.LimitReader(zeroStream{}, maxUpload+1), 413},
@@ -120,7 +123,16 @@ func TestRouteErrors(t *testing.T) {
 		allow        string
 	}{
 		{"GET", "/unknown", 404, ""},
+		{"GET", "/metrics", 404, ""},
+		{"CUSTOM", "/health", 404, ""},
+		{"GET", "/health/", 404, ""},
 		{"GET", "/objects", 404, ""},
+		{"HEAD", "/health", 404, ""},
+		{"POST", "/%6fbjects/id", 405, "GET"},
+		{"HEAD", "/objects/id", 405, "GET"},
+		{"CUSTOM", "/objects/id", 405, "GET"},
+		{"POST", "/objects/", 405, "GET"},
+		{"POST", "/objects/a/b", 405, "GET"},
 		{"POST", "/objects/id", 405, "GET"},
 		{"GET", "/replicate/id", 405, "POST"},
 		{"GET", "/fetch/id", 405, "POST"},
@@ -154,6 +166,7 @@ func TestSelection(t *testing.T) {
 			status      int
 		}{
 			{"PUT", "bad", 400}, {"GET", id, 405}, {"PUT", strings.Repeat("b", 64), 404},
+			{"CUSTOM", id, 405}, {"PUT", "", 400},
 			{"PUT", id, 200}, {"PUT", id, 200}, {"DELETE", id, 200}, {"DELETE", id, 200},
 		} {
 			w := httptest.NewRecorder()
@@ -166,15 +179,18 @@ func TestSelection(t *testing.T) {
 			if w.Code != expected {
 				t.Fatal(tc, w.Code)
 			}
+			if expected >= 400 {
+				var result struct{ Error string }
+				if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Error == "" {
+					t.Fatalf("%s %s: expected JSON error, got %s", tc.method, path, w.Body)
+				}
+			}
 			wantAllow := ""
 			if expected == http.StatusMethodNotAllowed {
 				wantAllow = "PUT, DELETE"
 			}
 			if got := w.Header().Get("Allow"); got != wantAllow {
 				t.Fatalf("enabled=%t method=%s Allow=%q, want %q", enabled, tc.method, got, wantAllow)
-			}
-			if route, _ := matchRoute(path); route != "/catalog/{id}" {
-				t.Fatal(route)
 			}
 		}
 		r, err := n.Get(id)
