@@ -50,6 +50,33 @@ func TestCLIObjectRoundTrip(t *testing.T) {
 	}
 }
 
+func TestClientReadsDefaultConfigFile(t *testing.T) {
+	n, err := node.New(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	s := httptest.NewServer(httpapi.NewHandler(n))
+	defer s.Close()
+	id, err := n.Put(strings.NewReader("hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STORGO_API_URL", "")
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("config.yaml", []byte("api: "+s.URL+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := run([]string{"get", id}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "hello" {
+		t.Errorf("get returned %q, want %q", &out, "hello")
+	}
+}
+
 func TestServeDoesNotAnnounceUnavailablePort(t *testing.T) {
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

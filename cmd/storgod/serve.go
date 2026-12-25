@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"strings"
 
 	"github.com/rafaelmgr12/storgo/internal/config"
 	"github.com/rafaelmgr12/storgo/internal/httpapi"
@@ -19,7 +18,7 @@ import (
 func serve(ctx context.Context, args []string, out io.Writer) error {
 	f := flag.NewFlagSet("serve", flag.ContinueOnError)
 	def := config.Default()
-	file := f.String("config", "", "optional YAML settings file")
+	file := f.String("config", "", configUsage)
 	f.String("data", def.DataDir, "node data directory")
 	f.String("p2p", def.P2PAddr, "P2P listen address")
 	f.String("http", def.HTTPAddr, "HTTP listen address")
@@ -33,13 +32,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New("unexpected serve arguments")
 	}
 
-	set := make(map[string]string)
-	f.Visit(func(flag *flag.Flag) {
-		if flag.Name != "config" {
-			set[strings.ReplaceAll(flag.Name, "-", "_")] = flag.Value.String()
-		}
-	})
-	cfg, err := config.Load(*file, set)
+	cfg, err := loadConfig(f, *file)
 	if err != nil {
 		return err
 	}

@@ -1,9 +1,0 @@
-# Sample settings with the default values. Use them with:
-#   storgod serve -config config.yaml
-data: ./storgo-data
-http: 127.0.0.1:8080
-p2p: 127.0.0.1:7000
-publish_catalog: false
-# To copy shared objects from another node, set both values.
-# pull_from: 127.0.0.1:7001
-# pull_id: 64-character ID of that node

@@ -1,16 +1,20 @@
-// Package config loads the settings of storgod serve.
+// Package config loads the settings of the storgod node and client.
 package config
 
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strconv"
 
 	"github.com/spf13/viper"
 )
 
-// Config holds the settings of one node. The tags name the keys in the file.
+// DefaultFile is read from the working directory when no file is named.
+const DefaultFile = "config.yaml"
+
+// Config holds the settings of one node and its client. The tags name the keys in the file.
 type Config struct {
 	DataDir        string `mapstructure:"data"`
 	HTTPAddr       string `mapstructure:"http"`
@@ -18,6 +22,7 @@ type Config struct {
 	PublishCatalog bool   `mapstructure:"publish_catalog"`
 	PullFrom       string `mapstructure:"pull_from"`
 	PullID         string `mapstructure:"pull_id"`
+	APIURL         string `mapstructure:"api"`
 }
 
 // Default returns the settings used when nothing else is configured. Both
@@ -27,11 +32,13 @@ func Default() Config {
 		DataDir:  "./storgo-data",
 		HTTPAddr: "127.0.0.1:8080",
 		P2PAddr:  "127.0.0.1:7000",
+		APIURL:   "http://127.0.0.1:8080",
 	}
 }
 
 // Load merges the defaults, the YAML file at path, the STORGO_* environment
-// variables and flags. Later sources win. It reads no file when path is empty.
+// variables and flags. Later sources win. An empty path means DefaultFile, which
+// may be missing. A file named by path must exist.
 // Flags holds only the values set on the command line, by file key.
 func Load(path string, flags map[string]string) (Config, error) {
 	v := viper.New()
@@ -42,6 +49,16 @@ func Load(path string, flags map[string]string) (Config, error) {
 	v.SetDefault("publish_catalog", def.PublishCatalog)
 	v.SetDefault("pull_from", def.PullFrom)
 	v.SetDefault("pull_id", def.PullID)
+	v.SetDefault("api", def.APIURL)
+
+	if path == "" {
+		_, err := os.Stat(DefaultFile)
+		if err == nil {
+			path = DefaultFile
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return Config{}, fmt.Errorf("read config: %w", err)
+		}
+	}
 
 	if path != "" {
 		if err := readFile(v, path); err != nil {
@@ -69,8 +86,8 @@ func readFile(v *viper.Viper, path string) error {
 	if err := v.ReadInConfig(); err != nil {
 		return err
 	}
-	// An empty address would listen on every interface.
-	for _, key := range []string{"data", "http", "p2p"} {
+	// An empty listen address would listen on every interface.
+	for _, key := range []string{"data", "http", "p2p", "api"} {
 		if v.GetString(key) == "" {
 			return fmt.Errorf("%s must be a nonempty string", key)
 		}
@@ -87,6 +104,7 @@ func bindEnv(v *viper.Viper, flags map[string]string) error {
 		{"publish_catalog", "STORGO_PUBLISH_CATALOG"},
 		{"pull_from", "STORGO_PULL_FROM"},
 		{"pull_id", "STORGO_PULL_ID"},
+		{"api", "STORGO_API_URL"},
 	} {
 		if err := v.BindEnv(b.key, b.name); err != nil {
 			return err

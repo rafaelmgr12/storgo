@@ -1,0 +1,13 @@
+# Copy this file to config.yaml, which storgod reads from the working directory:
+#   cp config.yaml.example config.yaml
+# Every value below is the default. STORGO_* variables and flags override them.
+data: ./storgo-data
+http: 127.0.0.1:8080
+p2p: 127.0.0.1:7000
+publish_catalog: false
+# To copy shared objects from another node, set both values.
+# pull_from: 127.0.0.1:7001
+# pull_id: 64-character ID of that node
+
+# Node URL used by put, get, replicate, fetch, share and unshare.
+api: http://127.0.0.1:8080

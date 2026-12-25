@@ -1,12 +1,18 @@
 services:
   node-a:
-    build: .
+    build:
+      context: .
+      args:
+        CONFIG: "${STORGO_BUILD_CONFIG:-config.yaml}"
     ports:
       - "127.0.0.1:${STORGO_NODE_A_PORT:-8080}:8080"
     volumes:
       - node-a-data:/data
   node-b:
-    build: .
+    build:
+      context: .
+      args:
+        CONFIG: "${STORGO_BUILD_CONFIG:-config.yaml}"
     ports:
       - "127.0.0.1:${STORGO_NODE_B_PORT:-8081}:8080"
     volumes:

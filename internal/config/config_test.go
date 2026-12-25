@@ -13,6 +13,7 @@ func clearEnv(t *testing.T) {
 	for _, name := range []string{
 		"STORGO_DATA_DIR", "STORGO_HTTP_ADDR", "STORGO_P2P_ADDR",
 		"STORGO_PUBLISH_CATALOG", "STORGO_PULL_FROM", "STORGO_PULL_ID",
+		"STORGO_API_URL",
 	} {
 		t.Setenv(name, "")
 	}
@@ -35,6 +36,7 @@ http: 127.0.0.1:1
 p2p: 127.0.0.1:2
 publish_catalog: true
 pull_from: file:7000
+api: http://file:8080
 `)
 	t.Setenv("STORGO_HTTP_ADDR", "127.0.0.1:3")
 	t.Setenv("STORGO_P2P_ADDR", "127.0.0.1:4")
@@ -47,31 +49,41 @@ pull_from: file:7000
 	}
 	want := Config{
 		DataDir: "file-data", HTTPAddr: "127.0.0.1:3", P2PAddr: "127.0.0.1:5",
-		PullFrom: "file:7000", PullID: "env-id",
+		PullFrom: "file:7000", PullID: "env-id", APIURL: "http://file:8080",
 	}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 }
 
-func TestLoadReadsNoFileUnlessNamed(t *testing.T) {
+func TestLoadReadsDefaultFileWhenPresent(t *testing.T) {
 	clearEnv(t)
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("config.yaml", []byte("data: unexpected\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	got, err := Load("", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != Default() {
-		t.Errorf("Load() = %+v, want %+v", got, Default())
+		t.Errorf("Load() without a file = %+v, want %+v", got, Default())
+	}
+
+	if err := os.WriteFile(DefaultFile, []byte("data: from-file\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Load("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Default()
+	want.DataDir = "from-file"
+	if got != want {
+		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 }
 
 func TestSampleFileMatchesDefaults(t *testing.T) {
 	clearEnv(t)
-	got, err := Load("../../config.yaml", nil)
+	got, err := Load("../../config.yaml.example", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

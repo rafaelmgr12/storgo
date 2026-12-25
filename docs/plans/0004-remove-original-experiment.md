@@ -19,9 +19,13 @@ an operator can put node settings in one file instead of repeating flags.
    `p2p`, `publish_catalog`, `pull_from` and `pull_id`. Move the environment
    lookups there from `serve`. Add an optional `-config` flag that names a YAML
    file. Return errors instead of panicking. Replace the ports in
-   [config.yaml](../../config.yaml) with the new keys.
+   [config.yaml](../../config.yaml.example) with the new keys.
 
 ## Configuration contract
+
+**Later change.** `storgod` now reads `config.yaml` from the working directory by
+default, and the client commands read their URL from its `api` key. The
+[configuration guide](../v0.3.md#configuration) describes the current rules.
 
 - Flags override environment variables, which override the file, which
   overrides the defaults.
