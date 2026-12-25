@@ -15,6 +15,8 @@ project="storgo-e2e-$$-$RANDOM-$RANDOM"
 work=$(mktemp -d)
 body="$work/response"
 export STORGO_NODE_A_PORT=0 STORGO_NODE_B_PORT=0
+# Keep the developer's config.yaml out of the tests.
+export STORGO_BUILD_CONFIG=config.yaml.example
 
 compose() {
     docker compose -f compose.yaml -p "$project" "$@"

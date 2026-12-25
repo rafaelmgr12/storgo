@@ -900,7 +900,7 @@ bytes na saída padrão.
 
 ## 12. Configuração
 
-A aplicação atual aceita flags, variáveis de ambiente e um arquivo YAML opcional.
+A aplicação atual aceita flags, variáveis de ambiente e um arquivo `config.yaml`.
 
 ### 12.1. Variáveis de ambiente
 
@@ -925,7 +925,7 @@ Flags da linha de comando
         ↓
 Variáveis de ambiente
         ↓
-Arquivo indicado por -config
+config.yaml, ou o arquivo indicado por -config
         ↓
 Valores padrão
 ```
@@ -934,7 +934,7 @@ Cada nó em execução deve possuir seu próprio diretório de dados e endereço
 de escuta disponíveis. Ao usar Make, `DATA`, `HTTP`, `P2P` e `API` permitem
 substituir as configurações correspondentes.
 
-Use o [config.yaml](../config.yaml) como exemplo. O
+Use o [config.yaml.example](../config.yaml.example) como exemplo. O
 [guia de configuração](v0.3.md#configuration) lista as chaves e regras.
 
 ## 13. Observabilidade

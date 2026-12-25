@@ -120,6 +120,18 @@ before either startup command, for example `export STORGO_NODE_B_PORT=18081`. Us
 same shell for subsequent Compose commands and update the corresponding
 HTTP URL below or in the REST Client file. The P2P addresses stay the same.
 
+## Configuration
+
+`make up` and `make up-replication` copy the root `config.yaml` into the image
+used by both nodes, creating it from [the sample](../config.yaml.example) if it
+is missing. Edit it and run `make up` again to apply a change. Before running
+`docker compose` directly, create the file yourself.
+
+The image sets `STORGO_DATA_DIR`, `STORGO_HTTP_ADDR` and `STORGO_P2P_ADDR`, so
+`data`, `http` and `p2p` from the file apply only outside Docker. A container
+must store data in its volume and listen beyond its own loopback. For a setting
+that differs between nodes, use `environment` in the Compose file.
+
 ## VS Code REST Client
 
 1. Install the **REST Client** extension by Huachao Mao (`humao.rest-client`).

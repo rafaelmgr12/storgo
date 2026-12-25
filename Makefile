@@ -1,9 +1,7 @@
 .DEFAULT_GOAL := help
 
-API ?= $(or $(STORGO_API_URL),http://127.0.0.1:8080)
-DATA ?= $(or $(STORGO_DATA_DIR),./storgo-data)
-HTTP ?= $(or $(STORGO_HTTP_ADDR),127.0.0.1:8080)
-P2P ?= $(or $(STORGO_P2P_ADDR),127.0.0.1:7000)
+# API, DATA, HTTP and P2P override config.yaml only when set.
+API ?= $(STORGO_API_URL)
 BENCHTIME ?= 1s
 SQLC ?= sqlc
 SQLC_VERSION := v1.31.1
@@ -28,28 +26,31 @@ build: daemon ## Build bin/storgod
 daemon: ## Build the node and CLI
 	@go build -o bin/storgod ./cmd/storgod
 
-serve: daemon ## Start a node (DATA, HTTP, P2P)
-	@./bin/storgod serve -data "$$DATA" -http "$$HTTP" -p2p "$$P2P"
+config.yaml:
+	cp config.yaml.example $@
+
+serve: daemon config.yaml ## Start a node from config.yaml (or DATA, HTTP, P2P)
+	@./bin/storgod serve $${DATA:+-data "$$DATA"} $${HTTP:+-http "$$HTTP"} $${P2P:+-p2p "$$P2P"}
 
 put: daemon ## Upload FILE to API
-	@./bin/storgod put -api "$$API" -- "$${FILE:?set FILE=path}"
+	@./bin/storgod put $${API:+-api "$$API"} -- "$${FILE:?set FILE=path}"
 
 get: daemon ## Stream ID from API to stdout
-	@./bin/storgod get -api "$$API" -- "$${ID:?set ID=digest}"
+	@./bin/storgod get $${API:+-api "$$API"} -- "$${ID:?set ID=digest}"
 
 replicate: daemon ## Push ID from API to PEER
 fetch: daemon ## Pull ID from PEER into API
 replicate fetch:
-	@./bin/storgod $@ -api "$$API" -peer "$${PEER:?set PEER=host:port}" -- "$${ID:?set ID=digest}"
+	@./bin/storgod $@ $${API:+-api "$$API"} -peer "$${PEER:?set PEER=host:port}" -- "$${ID:?set ID=digest}"
 
 health: ## Check liveness
 ready: ## Check readiness
 metrics: ## Print Prometheus counters
 health ready metrics:
-	@curl -fsS "$${API%/}/$@"
+	@api="$${API:-http://127.0.0.1:8080}"; curl -fsS "$${api%/}/$@"
 
 reconcile: ## Send ID to the peers in BODY (JSON)
-	@curl -fsS -H 'Content-Type: application/json' --data-raw "$${BODY:?set BODY to a JSON object with a peers array}" "$${API%/}/reconcile/$${ID:?set ID=digest}"
+	@api="$${API:-http://127.0.0.1:8080}"; curl -fsS -H 'Content-Type: application/json' --data-raw "$${BODY:?set BODY to a JSON object with a peers array}" "$${api%/}/reconcile/$${ID:?set ID=digest}"
 
 sqlc-version:
 	@test "$$($(SQLC) version)" = "$(SQLC_VERSION)" || { echo "Install sqlc $(SQLC_VERSION)" >&2; exit 1; }
@@ -108,10 +109,10 @@ docker-e2e-replication: ## Test automatic pull and recovery in an isolated Compo
 	@bash scripts/docker-e2e-replication.sh
 	@echo "Docker replication E2E passed"
 
-up: ## Build and start both Compose nodes in the background
+up: config.yaml ## Build and start both Compose nodes in the background
 	docker compose up --build -d
 
-up-replication: ## Start A as publisher and B as automatic puller
+up-replication: config.yaml ## Start A as publisher and B as automatic puller
 	@bash scripts/up-replication.sh
 
 down: ## Stop Compose nodes and keep volumes

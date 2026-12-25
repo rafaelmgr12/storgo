@@ -8,13 +8,15 @@ import (
 	"io"
 	"os"
 
+	"github.com/rafaelmgr12/storgo/internal/config"
 	"github.com/rafaelmgr12/storgo/internal/httpclient"
 )
 
 func client(ctx context.Context, args []string, out io.Writer) error {
 	command := args[0]
 	f := flag.NewFlagSet(command, flag.ContinueOnError)
-	api := f.String("api", env("STORGO_API_URL", "http://127.0.0.1:8080"), "node HTTP URL")
+	file := f.String("config", "", configUsage)
+	f.String("api", config.Default().APIURL, "node HTTP URL")
 	peer := f.String("peer", "", "peer P2P address")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
@@ -23,7 +25,11 @@ func client(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New("expected one file path or object ID")
 	}
 
-	c, err := httpclient.New(*api, nil)
+	cfg, err := loadConfig(f, *file)
+	if err != nil {
+		return err
+	}
+	c, err := httpclient.New(cfg.APIURL, nil)
 	if err != nil {
 		return err
 	}

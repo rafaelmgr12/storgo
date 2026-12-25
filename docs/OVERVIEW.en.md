@@ -902,7 +902,7 @@ the object bytes to standard output.
 ## 12. Configuration
 
 The current service accepts command-line flags, environment variables and
-an optional YAML file.
+a `config.yaml` file.
 
 ### 12.1. Environment variables
 
@@ -927,7 +927,7 @@ Command-line flags
         ↓
 Environment variables
         ↓
-File named by -config
+config.yaml, or the file named by -config
         ↓
 Default values
 ```
@@ -936,7 +936,7 @@ Each running node needs its own data directory and available listen
 addresses. When using Make, you can override the corresponding settings
 with `DATA`, `HTTP`, `P2P` and `API`.
 
-Start from the sample [config.yaml](../config.yaml). The
+Start from the sample [config.yaml.example](../config.yaml.example). The
 [configuration guide](v0.3.md#configuration) lists the keys and rules.
 
 ## 13. Observability
