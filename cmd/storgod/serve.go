@@ -17,14 +17,7 @@ import (
 
 func serve(ctx context.Context, args []string, out io.Writer) error {
 	f := flag.NewFlagSet("serve", flag.ContinueOnError)
-	def := config.Default()
 	file := f.String("config", "", configUsage)
-	f.String("data", def.DataDir, "node data directory")
-	f.String("p2p", def.P2PAddr, "P2P listen address")
-	f.String("http", def.HTTPAddr, "HTTP listen address")
-	f.String("pull-from", def.PullFrom, "source TCP host:port")
-	f.String("pull-id", def.PullID, "expected source node ID")
-	f.Bool("publish-catalog", def.PublishCatalog, "advertise explicitly shared object IDs")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -32,7 +25,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New("unexpected serve arguments")
 	}
 
-	cfg, err := loadConfig(f, *file)
+	cfg, err := config.Load(*file)
 	if err != nil {
 		return err
 	}

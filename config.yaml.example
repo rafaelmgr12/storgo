@@ -1,6 +1,6 @@
 # Copy this file to config.yaml, which storgod reads from the working directory:
 #   cp config.yaml.example config.yaml
-# Every value below is the default. STORGO_* variables and flags override them.
+# Every value below is the default. STORGO_* variables override them.
 data: ./storgo-data
 http: 127.0.0.1:8080
 p2p: 127.0.0.1:7000

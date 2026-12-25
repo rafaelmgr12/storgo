@@ -31,6 +31,9 @@ nonempty host, port 1–65535 and 64 lowercase hex digits for the expected
 same settings on restart through the service configuration. Do not learn or
 replace the ID from a remote reply. Neither role implies the other.
 
+**Later change.** `serve` no longer accepts these flags. Use the variables above or
+the matching keys in the [settings file](../v0.3.md#configuration).
+
 ### Local walkthrough
 
 Run each server in its own terminal. This example assumes a candidate binary
@@ -38,7 +41,8 @@ on PATH, curl and jq.
 
 ```sh
 # Terminal A
-storgod serve -data ./a -http 127.0.0.1:8080 -p2p 127.0.0.1:7000 -publish-catalog
+STORGO_DATA_DIR=./a STORGO_HTTP_ADDR=127.0.0.1:8080 \
+  STORGO_P2P_ADDR=127.0.0.1:7000 STORGO_PUBLISH_CATALOG=true storgod serve
 ```
 
 ```sh
@@ -46,8 +50,9 @@ storgod serve -data ./a -http 127.0.0.1:8080 -p2p 127.0.0.1:7000 -publish-catalo
 id=$(storgod put -api http://127.0.0.1:8080 README.md | jq -er .id)
 storgod share -api http://127.0.0.1:8080 "$id"
 source_id=$(curl -fsS http://127.0.0.1:8080/health | jq -er .node_id)
-storgod serve -data ./b -http 127.0.0.1:8081 -p2p 127.0.0.1:7001 \
-  -pull-from 127.0.0.1:7000 -pull-id "$source_id"
+STORGO_DATA_DIR=./b STORGO_HTTP_ADDR=127.0.0.1:8081 \
+  STORGO_P2P_ADDR=127.0.0.1:7001 STORGO_PULL_FROM=127.0.0.1:7000 \
+  STORGO_PULL_ID="$source_id" storgod serve
 ```
 
 After B reports a complete cycle, read the same ID from B with

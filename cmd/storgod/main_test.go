@@ -114,18 +114,13 @@ func TestServeReadsConfigFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, tc := range []struct {
-		args []string
-		root string
-	}{
-		{[]string{"-config", path}, root},
-		{[]string{"-config", path, "-data", other}, other},
-	} {
-		if err := serve(context.Background(), tc.args, io.Discard); err == nil || !strings.Contains(err.Error(), "listen for HTTP") {
-			t.Fatalf("serve(%q) error = %v, want HTTP listen error", tc.args, err)
+	for _, tc := range []struct{ env, root string }{{"", root}, {other, other}} {
+		t.Setenv("STORGO_DATA_DIR", tc.env)
+		if err := serve(context.Background(), []string{"-config", path}, io.Discard); err == nil || !strings.Contains(err.Error(), "listen for HTTP") {
+			t.Fatalf("serve with STORGO_DATA_DIR=%q error = %v, want HTTP listen error", tc.env, err)
 		}
 		if _, err := os.Stat(filepath.Join(tc.root, "catalog.db")); err != nil {
-			t.Errorf("serve(%q) did not use the configured directory: %v", tc.args, err)
+			t.Errorf("serve with STORGO_DATA_DIR=%q did not use the configured directory: %v", tc.env, err)
 		}
 	}
 }
@@ -166,18 +161,21 @@ func TestCatalogConfigAndBindCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	args := []string{"-data", root, "-http", l.Addr().String(), "-p2p", "127.0.0.1:0"}
+	t.Setenv("STORGO_DATA_DIR", root)
+	t.Setenv("STORGO_HTTP_ADDR", l.Addr().String())
+	t.Setenv("STORGO_P2P_ADDR", "127.0.0.1:0")
 	t.Setenv("STORGO_PUBLISH_CATALOG", "invalid")
-	if err := serve(ctx, args, io.Discard); err == nil || !strings.Contains(err.Error(), "STORGO_PUBLISH_CATALOG") {
+	if err := serve(ctx, nil, io.Discard); err == nil || !strings.Contains(err.Error(), "STORGO_PUBLISH_CATALOG") {
 		t.Fatal(err)
 	}
-	for _, flag := range []string{"-publish-catalog=false", "-publish-catalog"} {
-		if err := serve(ctx, append(args, flag), io.Discard); err == nil || !strings.Contains(err.Error(), "listen for HTTP") {
+	for _, publish := range []string{"false", "true"} {
+		t.Setenv("STORGO_PUBLISH_CATALOG", publish)
+		if err := serve(ctx, nil, io.Discard); err == nil || !strings.Contains(err.Error(), "listen for HTTP") {
 			t.Fatal(err)
 		}
 		_, err = os.Stat(filepath.Join(root, "catalog.db"))
-		if (err == nil) != (flag == "-publish-catalog") {
-			t.Fatal(flag, err)
+		if (err == nil) != (publish == "true") {
+			t.Fatal(publish, err)
 		}
 	}
 }

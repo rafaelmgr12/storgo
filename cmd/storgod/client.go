@@ -16,7 +16,7 @@ func client(ctx context.Context, args []string, out io.Writer) error {
 	command := args[0]
 	f := flag.NewFlagSet(command, flag.ContinueOnError)
 	file := f.String("config", "", configUsage)
-	f.String("api", config.Default().APIURL, "node HTTP URL")
+	api := f.String("api", "", "node HTTP URL (default from the settings)")
 	peer := f.String("peer", "", "peer P2P address")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
@@ -25,9 +25,12 @@ func client(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New("expected one file path or object ID")
 	}
 
-	cfg, err := loadConfig(f, *file)
+	cfg, err := config.Load(*file)
 	if err != nil {
 		return err
+	}
+	if *api != "" {
+		cfg.APIURL = *api
 	}
 	c, err := httpclient.New(cfg.APIURL, nil)
 	if err != nil {

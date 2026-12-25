@@ -4,12 +4,10 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	"github.com/rafaelmgr12/storgo/internal/config"
@@ -36,16 +34,4 @@ func run(args []string, out io.Writer) error {
 		return serve(ctx, args[1:], out)
 	}
 	return client(ctx, args, out)
-}
-
-// loadConfig applies the flags set on the command line over the other sources.
-func loadConfig(f *flag.FlagSet, file string) (config.Config, error) {
-	set := make(map[string]string)
-	f.Visit(func(fl *flag.Flag) {
-		// These flags are not settings.
-		if fl.Name != "config" && fl.Name != "peer" {
-			set[strings.ReplaceAll(fl.Name, "-", "_")] = fl.Value.String()
-		}
-	})
-	return config.Load(file, set)
 }

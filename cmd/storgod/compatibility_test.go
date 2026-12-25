@@ -116,7 +116,7 @@ func startBinary(t *testing.T, bin, root string) *binaryNode {
 	return startWithOptions(t, bin, root, os.Stderr)
 }
 
-func startWithOptions(t *testing.T, bin, root string, logs io.Writer, flags ...string) *binaryNode {
+func startWithOptions(t *testing.T, bin, root string, logs io.Writer, env ...string) *binaryNode {
 	t.Helper()
 	// The server prints the configured HTTP address, so reserve a port first.
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -127,8 +127,9 @@ func startWithOptions(t *testing.T, bin, root string, logs io.Writer, flags ...s
 	l.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	args := []string{"serve", "-data", root, "-http", addr, "-p2p", "127.0.0.1:0"}
-	cmd := exec.CommandContext(ctx, bin, append(args, flags...)...)
+	cmd := exec.CommandContext(ctx, bin, "serve")
+	cmd.Env = append(os.Environ(), "STORGO_DATA_DIR="+root, "STORGO_HTTP_ADDR="+addr, "STORGO_P2P_ADDR=127.0.0.1:0")
+	cmd.Env = append(cmd.Env, env...)
 	cmd.Stderr = logs
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -229,7 +230,7 @@ func TestPullCompatibility(t *testing.T) {
 			{"candidate-to-baseline", candidate, base},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				a := startWithOptions(t, tc.source, t.TempDir(), io.Discard, "-publish-catalog")
+				a := startWithOptions(t, tc.source, t.TempDir(), io.Discard, "STORGO_PUBLISH_CATALOG=true")
 				data := []byte(t.Name() + "\x00\xff")
 				id := fmt.Sprintf("%x", sha256.Sum256(data))
 				a.request(t, "POST", "/objects", data, 201)
@@ -269,7 +270,7 @@ func startPullBinary(t *testing.T, bin, root string, source *binaryNode) (*binar
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { logs.Close() })
-	n := startWithOptions(t, bin, root, logs, "-pull-from", source.peer, "-pull-id", source.id)
+	n := startWithOptions(t, bin, root, logs, "STORGO_PULL_FROM="+source.peer, "STORGO_PULL_ID="+source.id)
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		raw, err := os.ReadFile(path)
