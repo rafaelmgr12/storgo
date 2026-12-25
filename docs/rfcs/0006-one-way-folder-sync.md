@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted in [#119](https://github.com/rafaelmgr12/storgo/pull/119). |
 | Milestone | `storgod` [v0.6](../ROADMAP.md#v06--one-way-folder-sync) |
 | Baseline | [Storgo at 77c9419](https://github.com/rafaelmgr12/storgo/tree/77c94192a9a8c800dec034814f9dadf3b6d9ee6e) |
 | Decision | Track a revision for each path on A. Let B pull, save each file safely and send a receipt to A. |
