@@ -5,9 +5,13 @@ sentinel and never fetched A's unselected object. The next unchanged scan
 made one catalog request and zero object requests. The
 [operator guide](../v0.5.md) reproduces this flow with a single file.
 
-**Release check still open.** Run the complete `make check` target on macOS.
-The CI job now runs it on Linux and macOS. Record the first passing run here.
-The [standard Docker build](#standard-docker-build) has passed.
+**Release checks complete.** The [standard Docker build](#standard-docker-build)
+passed on Linux. The complete `make check` target passed in CI on
+[macOS arm64](https://github.com/rafaelmgr12/storgo/actions/runs/51786326902/job/160097187696)
+with Go 1.26.12 and on
+[Linux](https://github.com/rafaelmgr12/storgo/actions/runs/51786326902/job/160097187358).
+CI skips the binary compatibility tests, which need separate binaries. The
+[functional checks](#functional-checks) record their earlier results.
 
 ## Reproduce
 
