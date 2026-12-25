@@ -175,6 +175,8 @@ covers the standard Docker build, the manual-transfer test and the full
 
 ### v0.6 — One-way folder sync
 
+[RFC 0006](rfcs/0006-one-way-folder-sync.md) proposes the design.
+
 - [ ] Configure one source and one destination root locally. Scan at startup
   and periodically. Track relative path, source revision and object ID.
   Skip unstable writes and report files above the 64 MiB transfer limit.
