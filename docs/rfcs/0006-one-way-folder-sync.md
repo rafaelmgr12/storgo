@@ -86,8 +86,13 @@ binary can therefore open it after a rollback, although its
 [migration check](../../internal/catalog/migrate.go) rejects newer schemas.
 
 Configuring the folder is the explicit selection. It covers every regular
-file inside it, hidden files included. Files that B receives are never
-advertised again.
+file inside it, hidden files included, except for a short fixed list that A
+ignores: `.DS_Store`, `._*`, `~$*`, `.~lock.*#` and `.*.swp`. Operating systems
+and editors create these files on their own, and syncing them would cause
+conflicts the user cannot explain. A's status shows how many files it ignored.
+Configurable rules can wait for evidence from the trial.
+
+Files that B receives are never advertised again.
 
 ### 3. B pulls entries and applies newer revisions
 
@@ -191,10 +196,15 @@ files and stay in place.
 | Move B's edited file aside | A's version gets the original name, but the user's own file moves without warning. |
 | Set the old file aside, then link the new one | Uses only the standard library. The file is missing for a moment, or until restart after a crash. |
 
-**Main cost: disk space.** Each node keeps the folder and a copy of every
-delivered or recorded version in its object store. Storgo has no garbage
-collection, so frequently edited files grow without bound. Each cycle also
-reads the whole entry list, in pages. Measure both before optimizing.
+**Main cost: disk space.** A stores every version it records, and B stores
+every version it receives. Storgo has no garbage collection, so 50 synced edits
+of a 10 MB file take about 500 MB on each node. Accept this for the trial, which
+uses test files. Garbage collection first would delay it and could delete bytes
+that are still needed. Decide on cleanup in a separate RFC before
+recommending folder sync for everyday files.
+
+Each cycle also reads the whole entry list, in pages. Measure that cost before
+optimizing it.
 
 ## Acceptance criteria
 
@@ -209,6 +219,7 @@ reads the whole entry list, in pages. Measure both before optimizing.
 | Crash points | Kill B before and after the swap, the commit and the receipt. After restart there is one correct file, no duplicate conflict and no false "Saved". |
 | Lost receipt | Drop the acknowledgement. B resends and A records one receipt. |
 | Unstable and large files | A file that keeps changing and one of 64 MiB plus one byte are "Not synced". Other files arrive. |
+| Ignored files | Put a `.DS_Store` with different bytes in each folder. Neither changes and no conflict appears. A counts one ignored file. |
 | Hostile paths | Offer `../x`, `/x`, a control character and a path through a symlink. Nothing is written outside the folder. |
 | Deletions | Delete a file on either side. The other copy stays. |
 | Lost index | Delete `folder.db` on A. B stops and changes no file until the operator confirms. |
@@ -217,20 +228,17 @@ reads the whole entry list, in pages. Measure both before optimizing.
 The five-person trial in the roadmap closes the milestone. A false "Saved" or
 a lost edit stops the rollout.
 
-## Open questions
+## Open question
 
-1. **Does the atomic swap work on macOS?** A small check on Linux succeeded
-   with `renameat2`. The `golang.org/x/sys` version in `go.mod` has no macOS
-   wrapper. Prove it in CI before approving the specification. If it fails,
-   reconsider setting the old file aside.
-2. **Is unbounded version storage acceptable for the trial?** The alternative
-   is to add garbage collection first, which needs its own decision.
-3. **Are ignore rules needed?** Without them, files such as `.DS_Store` are
-   synced and can cause conflicts.
+**Does the atomic swap work on macOS?** A small check on Linux succeeded with
+`renameat2`. The `golang.org/x/sys` version in `go.mod` has no macOS wrapper.
+Prove it in CI before approving the specification. If it fails, reconsider
+setting the old file aside.
 
 ## Out of scope
 
 Two-way sync, propagated deletions, renames as a single operation, empty
-folders, permissions, timestamps, several folders or destinations, Windows,
+folders, permissions, timestamps, configurable ignore rules, garbage
+collection, several folders or destinations, Windows,
 file system notifications, files above 64 MiB, authentication and a graphical
 interface.
