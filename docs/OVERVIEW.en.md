@@ -337,7 +337,7 @@ storgo/
 | [internal/node/pull/](../internal/node/pull/) | Source configuration, local presence checks and error translation. |
 | [internal/replication/](../internal/replication/) | Sequential scans, scheduling and cycle logs. |
 | [internal/catalog/](../internal/catalog/) | Explicit selection, SQLite migrations and sqlc queries. |
-| [internal/config/](../internal/config/) | Node settings from flags, environment variables and the YAML file. |
+| [internal/config/](../internal/config/) | Node settings from the YAML file and environment variables. |
 | [internal/store/](../internal/store/) | Object storage and integrity. |
 | [internal/httpapi/](../internal/httpapi/) | HTTP server, endpoints and observability. |
 | [internal/httpclient/](../internal/httpclient/) | HTTP client used by the CLI. |
@@ -901,20 +901,20 @@ the object bytes to standard output.
 
 ## 12. Configuration
 
-The current service accepts command-line flags, environment variables and
-a `config.yaml` file.
+The current service reads a `config.yaml` file and environment variables.
+The client commands also accept `-api`, which overrides both.
 
 ### 12.1. Environment variables
 
-| Variable | Flag | Default | Description |
+| Variable | Key | Default | Description |
 | --- | --- | --- | --- |
-| `STORGO_DATA_DIR` | `-data` | `./storgo-data` | Persistent data directory. |
-| `STORGO_HTTP_ADDR` | `-http` | `127.0.0.1:8080` | HTTP listen address. |
-| `STORGO_P2P_ADDR` | `-p2p` | `127.0.0.1:7000` | P2P TCP listen address. |
-| `STORGO_PUBLISH_CATALOG` | `-publish-catalog` | `false` | Enable catalog publication and selection. |
-| `STORGO_PULL_FROM` | `-pull-from` | Empty | Source P2P host and port. |
-| `STORGO_PULL_ID` | `-pull-id` | Empty | Expected source node ID. |
-| `STORGO_API_URL` | `-api` | `http://127.0.0.1:8080` | API URL used by the client. |
+| `STORGO_DATA_DIR` | `data` | `./storgo-data` | Persistent data directory. |
+| `STORGO_HTTP_ADDR` | `http` | `127.0.0.1:8080` | HTTP listen address. |
+| `STORGO_P2P_ADDR` | `p2p` | `127.0.0.1:7000` | P2P TCP listen address. |
+| `STORGO_PUBLISH_CATALOG` | `publish_catalog` | `false` | Enable catalog publication and selection. |
+| `STORGO_PULL_FROM` | `pull_from` | Empty | Source P2P host and port. |
+| `STORGO_PULL_ID` | `pull_id` | Empty | Expected source node ID. |
+| `STORGO_API_URL` | `api` | `http://127.0.0.1:8080` | API URL used by the client. |
 
 Set both pull values together. The expected ID must be a different node's
 64-character lowercase hex ID. Publication and pull are independent.
@@ -923,8 +923,6 @@ Supply the same settings on restart.
 ### 12.2. Configuration precedence
 
 ```text
-Command-line flags
-        ↓
 Environment variables
         ↓
 config.yaml, or the file named by -config

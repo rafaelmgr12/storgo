@@ -24,7 +24,8 @@ an operator can put node settings in one file instead of repeating flags.
 ## Configuration contract
 
 **Later change.** `storgod` now reads `config.yaml` from the working directory by
-default, and the client commands read their URL from its `api` key. The
+default, and the client commands read their URL from its `api` key. `serve`
+accepts only `-config`. The
 [configuration guide](../v0.3.md#configuration) describes the current rules.
 
 - Flags override environment variables, which override the file, which

@@ -338,7 +338,7 @@ storgo/
 | [internal/node/pull/](../internal/node/pull/) | Configuração da origem, consulta de presença local e tradução de erros. |
 | [internal/replication/](../internal/replication/) | Varreduras sequenciais, agendamento e logs dos ciclos. |
 | [internal/catalog/](../internal/catalog/) | Seleção explícita, migrações SQLite e consultas com sqlc. |
-| [internal/config/](../internal/config/) | Configuração do nó a partir de flags, variáveis de ambiente e arquivo YAML. |
+| [internal/config/](../internal/config/) | Configuração do nó a partir do arquivo YAML e de variáveis de ambiente. |
 | [internal/store/](../internal/store/) | Armazenamento e integridade dos objetos. |
 | [internal/httpapi/](../internal/httpapi/) | Servidor HTTP, endpoints e observabilidade. |
 | [internal/httpclient/](../internal/httpclient/) | Cliente HTTP utilizado pela CLI. |
@@ -900,19 +900,20 @@ bytes na saída padrão.
 
 ## 12. Configuração
 
-A aplicação atual aceita flags, variáveis de ambiente e um arquivo `config.yaml`.
+A aplicação atual lê um arquivo `config.yaml` e variáveis de ambiente. Os
+comandos do cliente também aceitam `-api`, que substitui os dois.
 
 ### 12.1. Variáveis de ambiente
 
-| Variável | Flag | Valor padrão | Descrição |
+| Variável | Chave | Valor padrão | Descrição |
 | --- | --- | --- | --- |
-| `STORGO_DATA_DIR` | `-data` | `./storgo-data` | Diretório de persistência. |
-| `STORGO_HTTP_ADDR` | `-http` | `127.0.0.1:8080` | Endereço HTTP. |
-| `STORGO_P2P_ADDR` | `-p2p` | `127.0.0.1:7000` | Endereço TCP P2P. |
-| `STORGO_PUBLISH_CATALOG` | `-publish-catalog` | `false` | Habilitar publicação e seleção no catálogo. |
-| `STORGO_PULL_FROM` | `-pull-from` | Vazio | Host e porta P2P da origem. |
-| `STORGO_PULL_ID` | `-pull-id` | Vazio | ID esperado do nó de origem. |
-| `STORGO_API_URL` | `-api` | `http://127.0.0.1:8080` | URL utilizada pelo cliente. |
+| `STORGO_DATA_DIR` | `data` | `./storgo-data` | Diretório de persistência. |
+| `STORGO_HTTP_ADDR` | `http` | `127.0.0.1:8080` | Endereço HTTP. |
+| `STORGO_P2P_ADDR` | `p2p` | `127.0.0.1:7000` | Endereço TCP P2P. |
+| `STORGO_PUBLISH_CATALOG` | `publish_catalog` | `false` | Habilitar publicação e seleção no catálogo. |
+| `STORGO_PULL_FROM` | `pull_from` | Vazio | Host e porta P2P da origem. |
+| `STORGO_PULL_ID` | `pull_id` | Vazio | ID esperado do nó de origem. |
+| `STORGO_API_URL` | `api` | `http://127.0.0.1:8080` | URL utilizada pelo cliente. |
 
 Configure os dois parâmetros de pull juntos. Use o ID de outro nó, com
 64 caracteres hexadecimais minúsculos. Publicação e pull são independentes.
@@ -921,8 +922,6 @@ Mantenha as configurações ao reiniciar.
 ### 12.2. Prioridade de configuração
 
 ```text
-Flags da linha de comando
-        ↓
 Variáveis de ambiente
         ↓
 config.yaml, ou o arquivo indicado por -config

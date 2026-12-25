@@ -30,7 +30,8 @@ config.yaml:
 	cp config.yaml.example $@
 
 serve: daemon config.yaml ## Start a node from config.yaml (or DATA, HTTP, P2P)
-	@./bin/storgod serve $${DATA:+-data "$$DATA"} $${HTTP:+-http "$$HTTP"} $${P2P:+-p2p "$$P2P"}
+	@STORGO_DATA_DIR="$${DATA:-$$STORGO_DATA_DIR}" STORGO_HTTP_ADDR="$${HTTP:-$$STORGO_HTTP_ADDR}" \
+		STORGO_P2P_ADDR="$${P2P:-$$STORGO_P2P_ADDR}" ./bin/storgod serve
 
 put: daemon ## Upload FILE to API
 	@./bin/storgod put $${API:+-api "$$API"} -- "$${FILE:?set FILE=path}"

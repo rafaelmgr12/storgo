@@ -39,16 +39,15 @@ pull_from: file:7000
 api: http://file:8080
 `)
 	t.Setenv("STORGO_HTTP_ADDR", "127.0.0.1:3")
-	t.Setenv("STORGO_P2P_ADDR", "127.0.0.1:4")
+	t.Setenv("STORGO_PUBLISH_CATALOG", "false")
 	t.Setenv("STORGO_PULL_ID", "env-id")
-	flags := map[string]string{"p2p": "127.0.0.1:5", "publish_catalog": "false"}
 
-	got, err := Load(path, flags)
+	got, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Config{
-		DataDir: "file-data", HTTPAddr: "127.0.0.1:3", P2PAddr: "127.0.0.1:5",
+		DataDir: "file-data", HTTPAddr: "127.0.0.1:3", P2PAddr: "127.0.0.1:2",
 		PullFrom: "file:7000", PullID: "env-id", APIURL: "http://file:8080",
 	}
 	if got != want {
@@ -59,7 +58,7 @@ api: http://file:8080
 func TestLoadReadsDefaultFileWhenPresent(t *testing.T) {
 	clearEnv(t)
 	t.Chdir(t.TempDir())
-	got, err := Load("", nil)
+	got, err := Load("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +69,7 @@ func TestLoadReadsDefaultFileWhenPresent(t *testing.T) {
 	if err := os.WriteFile(DefaultFile, []byte("data: from-file\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	got, err = Load("", nil)
+	got, err = Load("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +82,7 @@ func TestLoadReadsDefaultFileWhenPresent(t *testing.T) {
 
 func TestSampleFileMatchesDefaults(t *testing.T) {
 	clearEnv(t)
-	got, err := Load("../../config.yaml.example", nil)
+	got, err := Load("../../config.yaml.example")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,14 +102,14 @@ func TestLoadRejectsInvalidFile(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := writeFile(t, tc.content)
-			_, err := Load(path, nil)
+			_, err := Load(path)
 			if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("Load(%q) error = %v, want the path and %q", tc.content, err, tc.want)
 			}
 		})
 	}
 	missing := filepath.Join(t.TempDir(), "missing.yaml")
-	if _, err := Load(missing, nil); err == nil || !strings.Contains(err.Error(), missing) {
+	if _, err := Load(missing); err == nil || !strings.Contains(err.Error(), missing) {
 		t.Errorf("Load(missing) error = %v, want the path", err)
 	}
 }
