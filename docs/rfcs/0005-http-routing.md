@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted in [#110](https://github.com/rafaelmgr12/storgo/pull/110). |
 | Baseline | [Storgo at 4f0345a](https://github.com/rafaelmgr12/storgo/tree/4f0345a865f2776cfa4eb0d3d9cb482035ae168b) |
 | Decision | Use Chi v5 for inbound routing and standard Go transports for outbound HTTP. |
 
