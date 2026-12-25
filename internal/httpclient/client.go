@@ -20,9 +20,15 @@ type Client struct {
 	http *http.Client
 }
 
+// Middleware wraps an HTTP transport. The returned transport must be safe
+// for concurrent use and follow the request and body rules of http.RoundTripper.
+type Middleware func(http.RoundTripper) http.RoundTripper
+
 // New accepts an HTTP(S) base URL with an optional path prefix.
 // A nil client selects the default two-minute request timeout.
-func New(baseURL string, client *http.Client) (*Client, error) {
+// Middleware runs in registration order on each round trip, including redirects.
+// Wrapping the transport leaves the supplied client unchanged.
+func New(baseURL string, client *http.Client, middleware ...Middleware) (*Client, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
@@ -31,7 +37,32 @@ func New(baseURL string, client *http.Client) (*Client, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 2 * time.Minute}
 	}
+	if len(middleware) > 0 {
+		wrapped := *client
+		wrapped.Transport, err = wrapTransport(client.Transport, middleware)
+		if err != nil {
+			return nil, err
+		}
+		client = &wrapped
+	}
 	return &Client{base: strings.TrimRight(u.String(), "/"), http: client}, nil
+}
+
+func wrapTransport(next http.RoundTripper, middleware []Middleware) (http.RoundTripper, error) {
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	// Build from the inside out so the first wrapper sees the request first.
+	for i := len(middleware) - 1; i >= 0; i-- {
+		if middleware[i] == nil {
+			return nil, fmt.Errorf("nil HTTP middleware at index %d", i)
+		}
+		next = middleware[i](next)
+		if next == nil {
+			return nil, fmt.Errorf("HTTP middleware at index %d returned a nil transport", i)
+		}
+	}
+	return next, nil
 }
 
 // Put uploads src and writes the JSON object ID response to out.
