@@ -18,10 +18,10 @@ const (
 	localMark    = ".storgo-local-"
 )
 
-// validPath reports whether p can name a synced file. It accepts slash-separated
+// ValidPath reports whether p can name a synced file. It accepts slash-separated
 // UTF-8 relative to the folder and rejects names reserved by Storgo. It does not
 // detect symlinks, so open the path through os.Root as well.
-func validPath(p string) bool {
+func ValidPath(p string) bool {
 	if len(p) > maxPathBytes || !utf8.ValidString(p) || strings.ContainsRune(p, '\\') ||
 		strings.ContainsFunc(p, unicode.IsControl) {
 		return false

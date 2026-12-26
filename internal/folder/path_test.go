@@ -52,8 +52,8 @@ func TestValidPath(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := validPath(tt.path); got != tt.want {
-				t.Errorf("validPath(%q) = %v, want %v", tt.path, got, tt.want)
+			if got := ValidPath(tt.path); got != tt.want {
+				t.Errorf("ValidPath(%q) = %v, want %v", tt.path, got, tt.want)
 			}
 		})
 	}
@@ -87,15 +87,15 @@ func FuzzValidPath(f *testing.F) {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, p string) {
-		if !validPath(p) {
+		if !ValidPath(p) {
 			return
 		}
 		if !filepath.IsLocal(p) || filepath.ToSlash(filepath.Clean(p)) != p {
-			t.Errorf("validPath(%q) = true for a path that is not local and clean", p)
+			t.Errorf("ValidPath(%q) = true for a path that is not local and clean", p)
 		}
 		first, _, _ := strings.Cut(p, "/")
 		if strings.EqualFold(first, stateDir) {
-			t.Errorf("validPath(%q) = true inside the state directory", p)
+			t.Errorf("ValidPath(%q) = true inside the state directory", p)
 		}
 	})
 }
