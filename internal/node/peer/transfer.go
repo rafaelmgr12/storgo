@@ -21,6 +21,9 @@ type Store interface {
 // MaxObjectSize limits the binary body of an object transfer.
 const MaxObjectSize int64 = 64 << 20
 
+// ErrFetchRejected means that the peer answered without the requested object.
+var ErrFetchRejected = errors.New("fetch rejected")
+
 // CatalogReader lists the selected IDs visible to peers.
 type CatalogReader interface {
 	List(ctx context.Context, after string) (catalog.Page, error)
@@ -57,6 +60,8 @@ func (t Peer) Serve(ctx context.Context, c io.ReadWriter) {
 		t.serveCatalog(ctx, c, raw)
 	case "folder":
 		t.serveFolder(ctx, c, raw)
+	case "folder_receipt":
+		t.serveReceipt(ctx, c, raw)
 	case "hello":
 		_ = writeMessage(c, message{Type: "ok", NodeID: t.nodeID})
 	case "put":
@@ -143,6 +148,16 @@ func (t Peer) respondToPut(c io.ReadWriter, m message) {
 // FetchFrom checks the source on automatic downloads. Manual fetches
 // leave expected empty and still require a matching object ID and digest.
 func (t Peer) FetchFrom(ctx context.Context, addr, id, expected string) error {
+	return t.fetch(ctx, addr, id, expected, -1)
+}
+
+// FetchSized is FetchFrom for an object whose size is already known.
+func (t Peer) FetchSized(ctx context.Context, addr, id, expected string, size int64) error {
+	return t.fetch(ctx, addr, id, expected, size)
+}
+
+// fetch accepts any size when size is negative.
+func (t Peer) fetch(ctx context.Context, addr, id, expected string, size int64) error {
 	return peerconn.Transfer(ctx, addr, t.dial, func(c io.ReadWriter) error {
 		if err := writeMessage(c, message{Type: "get", NodeID: t.nodeID, ID: id}); err != nil {
 			return err
@@ -155,7 +170,10 @@ func (t Peer) FetchFrom(ctx context.Context, addr, id, expected string) error {
 			return ErrSourceChanged
 		}
 		if m.Type != "object" || m.ID != id {
-			return fmt.Errorf("fetch rejected: %s", m.Error)
+			return fmt.Errorf("%w: %s", ErrFetchRejected, m.Error)
+		}
+		if size >= 0 && m.Size != size {
+			return fmt.Errorf("%w: unexpected size", ErrFetchRejected)
 		}
 		return t.receiveObject(c, m)
 	})
