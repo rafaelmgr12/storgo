@@ -82,6 +82,41 @@ func (q *Queries) ConfirmSourceRevision(ctx context.Context, arg ConfirmSourceRe
 	return err
 }
 
+const countDestStates = `-- name: CountDestStates :many
+SELECT CAST(CASE WHEN outcome = '' THEN 'waiting' ELSE outcome END AS TEXT) AS state,
+  count(*) AS files, CAST(sum(receipt_pending) AS INTEGER) AS pending
+FROM dest_files GROUP BY 1
+`
+
+type CountDestStatesRow struct {
+	State   string
+	Files   int64
+	Pending int64
+}
+
+func (q *Queries) CountDestStates(ctx context.Context) ([]CountDestStatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, countDestStates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountDestStatesRow{}
+	for rows.Next() {
+		var i CountDestStatesRow
+		if err := rows.Scan(&i.State, &i.Files, &i.Pending); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countSourceStates = `-- name: CountSourceStates :many
 SELECT CAST(CASE WHEN f.problem <> '' THEN 'not_synced' WHEN r.outcome = '' THEN 'waiting'
   ELSE r.outcome END AS TEXT) AS state, count(*) AS files
@@ -241,6 +276,46 @@ func (q *Queries) GetSourceRevision(ctx context.Context, arg GetSourceRevisionPa
 	return i, err
 }
 
+const listDestStatus = `-- name: ListDestStatus :many
+SELECT path, revision, object_id, delivered_id, outcome, reason, receipt_pending FROM dest_files WHERE path > ?1 ORDER BY path LIMIT ?2
+`
+
+type ListDestStatusParams struct {
+	After    string
+	PageSize int64
+}
+
+func (q *Queries) ListDestStatus(ctx context.Context, arg ListDestStatusParams) ([]DestFile, error) {
+	rows, err := q.db.QueryContext(ctx, listDestStatus, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DestFile{}
+	for rows.Next() {
+		var i DestFile
+		if err := rows.Scan(
+			&i.Path,
+			&i.Revision,
+			&i.ObjectID,
+			&i.DeliveredID,
+			&i.Outcome,
+			&i.Reason,
+			&i.ReceiptPending,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntries = `-- name: ListEntries :many
 SELECT path, revision, object_id, size FROM source_files
 WHERE listed = 1 AND revision > 0 AND path > ?1
@@ -387,6 +462,15 @@ func (q *Queries) ListSourceStatus(ctx context.Context, arg ListSourceStatusPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const resetDestFiles = `-- name: ResetDestFiles :exec
+UPDATE dest_files SET revision = 0, outcome = '', reason = '', receipt_pending = 0
+`
+
+func (q *Queries) ResetDestFiles(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, resetDestFiles)
+	return err
 }
 
 const saveDestFile = `-- name: SaveDestFile :exec

@@ -137,7 +137,7 @@ func TestAllSavedNeedsReceiptsAndGoodScan(t *testing.T) {
 }
 
 func TestStatusPages(t *testing.T) {
-	s := newSourceTest(t)
+	s, d := newSourceTest(t), newDestTest(t)
 	for i := range PageSize + 1 {
 		name := fmt.Sprintf("f%03d", i)
 		if err := s.state.queries.SaveSourceFile(t.Context(), folderdb.SaveSourceFileParams{Path: name, Revision: 1, ObjectID: idOf(name)}); err != nil {
@@ -146,9 +146,13 @@ func TestStatusPages(t *testing.T) {
 		if err := s.state.queries.AddSourceRevision(t.Context(), folderdb.AddSourceRevisionParams{Path: name, Revision: 1, ObjectID: idOf(name)}); err != nil {
 			t.Fatal(err)
 		}
+		if err := d.commit(t.Context(), Entry{Path: name, Revision: 1, ObjectID: idOf(name)}, result{OutcomeSaved, ""}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for role, status := range map[string]func(string) (Status, error){
 		RoleSource: func(after string) (Status, error) { return s.Status(t.Context(), after) },
+		RoleDest:   func(after string) (Status, error) { return d.Status(t.Context(), after) },
 	} {
 		first, err := status("")
 		if err != nil || len(first.Files) != PageSize || first.Next == nil || *first.Next != "f255" {
@@ -161,6 +165,61 @@ func TestStatusPages(t *testing.T) {
 		if _, err := status("../x"); !errors.Is(err, ErrInvalidCursor) {
 			t.Errorf("%s: invalid cursor error = %v, want %v", role, err, ErrInvalidCursor)
 		}
+	}
+}
+
+func TestAcceptNewFolderIDKeepsLocalEdits(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("edited", 5, "one")
+	f.offer("same", 5, "same")
+	d.wantCycle("complete", "none")
+	d.finish(d.now(), d.cycle(t.Context()))
+	if st, err := d.Status(t.Context(), ""); err != nil || !st.AllSaved || st.FolderID != f.folderID {
+		t.Errorf("status = %+v, %v, want everything saved", st, err)
+	}
+	d.write("edited", "local")
+	old := f.folderID
+	if err := d.Accept(t.Context(), old); err != nil {
+		t.Errorf("accepting the bound ID = %v, want nil", err)
+	}
+
+	// The source lost its index, so revisions restart under a new ID.
+	f.folderID = newID()
+	f.offer("edited", 1, "two")
+	f.offer("same", 1, "same")
+	if err := d.Accept(t.Context(), f.folderID); !errors.Is(err, ErrFolderNotSeen) {
+		t.Errorf("accepting an ID that B has not seen = %v, want %v", err, ErrFolderNotSeen)
+	}
+	d.finish(d.now(), d.wantCycle("failed", "folder_id"))
+	st, err := d.Status(t.Context(), "")
+	if err != nil || st.AllSaved || st.FolderID != old || st.SeenFolderID != f.folderID || st.LastError != "folder_id" {
+		t.Errorf("status = %+v, %v, want the new ID waiting", st, err)
+	}
+	for _, id := range []string{"", newID(), old} {
+		if err := d.Accept(t.Context(), id); !errors.Is(err, ErrFolderNotSeen) {
+			t.Errorf("Accept(%q) = %v, want %v", id, err, ErrFolderNotSeen)
+		}
+	}
+	f.receipts = nil
+	if err := d.Accept(t.Context(), f.folderID); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := d.Status(t.Context(), ""); err != nil || st.AllSaved || st.Counts[stateWaiting] != 2 {
+		t.Errorf("status = %+v, %v, want 2 files waiting", st, err)
+	}
+	d.wantCycle("complete", "none")
+	f.wantReceipts("edited r1 conflict", "same r1 saved")
+	d.wantFiles(map[string]string{"edited": "local", "edited.storgo-conflict-r1": "two", "same": "same"})
+}
+
+func TestDestStatusIsNotSavedWithPendingReceipt(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("a", 1, "one")
+	f.confirm = func(Receipt) error { return errors.New("lost") }
+	d.finish(d.now(), d.cycle(t.Context()))
+	st, err := d.Status(t.Context(), "")
+	if err != nil || st.AllSaved || st.Counts["pending_receipts"] != 1 || !st.Files[0].ReceiptPending || st.Files[0].State != OutcomeSaved {
+		t.Errorf("status = %+v, %v, want a saved file with a pending receipt", st, err)
 	}
 }
 
@@ -204,4 +263,13 @@ func wantStableStatus(t *testing.T, status func(context.Context, string) (Status
 			}
 		}
 	}
+}
+
+func TestDestStatusReadsOneMoment(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("a", 1, "one")
+	d.wantCycle("complete", "none")
+	e := Entry{Path: "a", Revision: 1, ObjectID: idOf("one"), Size: 3}
+	results := []result{{OutcomeSaved, ""}, {OutcomeConflict, ""}}
+	wantStableStatus(t, d.Status, func(i int) error { return d.commit(t.Context(), e, results[i%2]) })
 }
