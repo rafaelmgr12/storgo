@@ -26,6 +26,7 @@ for the command list.
 - Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
 - [Current roadmap](ROADMAP.md) — v0.5 complete, v0.6 proposed
 - [RFC 0007 — Evaluate golang-migrate for SQLite upgrades](rfcs/0007-sqlite-migrations.md) — proposed
+- [Tech Spec 0007 — SQLite migration compatibility](tech-specs/0007-sqlite-migrations.md) — proposed
 - [RFC 0006 — One-way folder sync](rfcs/0006-one-way-folder-sync.md) — accepted
 - [Tech Spec 0006 — One-way folder sync](tech-specs/0006-one-way-folder-sync.md) — accepted
 - [Implementation Plan 0006 — One-way folder sync](plans/0006-one-way-folder-sync.md) — accepted
