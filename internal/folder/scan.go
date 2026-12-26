@@ -2,13 +2,17 @@ package folder
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
+	"sync"
 	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/folder/folderdb"
@@ -18,6 +22,7 @@ const (
 	// MaxFileSize equals the limit of an object transfer.
 	MaxFileSize int64 = 64 << 20
 
+	interval    = 30 * time.Second
 	settleDelay = 2 * time.Second
 )
 
@@ -32,25 +37,37 @@ const (
 var errTooLarge = errors.New("file exceeds the size limit")
 
 // SourceObjects stores the bytes of each revision. Put must never replace an
-// object.
+// object, and OpenVerified must check the content of the one it returns.
 type SourceObjects interface {
 	Put(r io.Reader) (string, error)
+	OpenVerified(id string) (body io.ReadCloser, size int64, err error)
 }
 
 // Source records revisions of the files in one folder for one destination.
 type Source struct {
 	state   *state
 	objects SourceObjects
+	log     *slog.Logger
 	wait    func(context.Context, time.Duration)
+	now     func() time.Time
+	full    bool // The next scan reads every file. Only Run uses it.
+
+	mu        sync.Mutex
+	last      scanSummary
+	completed time.Time // Start of the last scan that finished.
 }
 
-// OpenSource binds the folder at path to <data>/folder.db.
-func OpenSource(ctx context.Context, data, path string, objects SourceObjects) (*Source, error) {
+// OpenSource binds the folder at path to <data>/folder.db. Start Run once and
+// wait for it before calling Close.
+func OpenSource(ctx context.Context, data, path string, objects SourceObjects, log *slog.Logger) (*Source, error) {
 	s, err := openState(ctx, data, path, RoleSource)
 	if err != nil {
 		return nil, err
 	}
-	return &Source{state: s, objects: objects, wait: wait}, nil
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Source{state: s, objects: objects, log: log, wait: wait, now: time.Now, full: true}, nil
 }
 
 // Close closes the database.
@@ -65,12 +82,40 @@ func wait(ctx context.Context, d time.Duration) {
 	}
 }
 
+// Run scans the folder until ctx is canceled. The wait starts after each scan.
+func (s *Source) Run(ctx context.Context) {
+	for ctx.Err() == nil {
+		start := s.now()
+		r := s.scan(ctx)
+		s.finish(start, r)
+		s.log.Info("folder_scan", "outcome", r.outcome, "duration_ms", s.now().Sub(start).Milliseconds(),
+			"files", r.files, "recorded", r.recorded, "not_synced", r.problems, "ignored", r.ignored,
+			"unsupported", r.unsupported, "symlinks", r.symlinks, "special", r.special,
+			"unreadable_dirs", r.unreadableDirs, "first_error", r.first)
+		if ctx.Err() == nil {
+			s.wait(ctx, interval)
+		}
+	}
+}
+
+func (s *Source) finish(start time.Time, r scanSummary) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !r.finished() {
+		s.last.outcome, s.last.first = r.outcome, r.first
+		return
+	}
+	s.last, s.completed = r, start
+}
+
 type scanSummary struct {
 	outcome, first                          string
 	files, recorded, problems               int
 	ignored, unsupported, symlinks, special int
 	unreadableDirs                          int
 }
+
+func (r scanSummary) finished() bool { return r.outcome == "complete" || r.outcome == "partial" }
 
 func (r *scanSummary) record(class string) {
 	if r.first == "none" {
@@ -97,6 +142,7 @@ func (s *Source) scan(ctx context.Context) scanSummary {
 	err := c.run(ctx)
 	switch {
 	case err == nil:
+		s.full = false
 		return c.result
 	case ctx.Err() != nil:
 		c.result.record("canceled")
@@ -172,7 +218,7 @@ func (c *scan) walk(ctx context.Context, dir *os.Root, prefix string) error {
 		case err != nil:
 			err = c.problem(ctx, p, problemUnreadable)
 		case info.Mode().IsRegular():
-			err = c.inspect(ctx, p, info)
+			err = c.inspect(ctx, dir, p, info)
 		case info.IsDir():
 			err = c.descend(ctx, dir, p, name)
 		case info.Mode()&fs.ModeSymlink != 0:
@@ -221,7 +267,7 @@ func (c *scan) unreadableDir(ctx context.Context, p string) error {
 }
 
 // inspect selects a file whose content may differ from its last revision.
-func (c *scan) inspect(ctx context.Context, p string, info fs.FileInfo) error {
+func (c *scan) inspect(ctx context.Context, dir *os.Root, p string, info fs.FileInfo) error {
 	c.result.files++
 	if info.Size() > MaxFileSize {
 		return c.problem(ctx, p, problemTooLarge)
@@ -235,11 +281,28 @@ func (c *scan) inspect(ctx context.Context, p string, info fs.FileInfo) error {
 	}
 	unchanged := err == nil && row.Listed && row.Problem == "" &&
 		row.Size == info.Size() && row.MtimeNs == info.ModTime().UnixNano()
-	if unchanged {
+	if unchanged && (!c.full || c.stored(ctx, dir, info.Name(), row.ObjectID)) {
 		return nil
 	}
 	c.selected = append(c.selected, observation{p, info})
 	return nil
+}
+
+// stored reports whether the file and the object both still hold id.
+func (c *scan) stored(ctx context.Context, dir *os.Root, name, id string) bool {
+	f, _, err := openRegular(dir, name)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if got, err := digest(&reader{ctx: ctx, r: f, left: MaxFileSize}); err != nil || got != id {
+		return false
+	}
+	object, _, err := c.objects.OpenVerified(id)
+	if err != nil {
+		return false
+	}
+	return object.Close() == nil
 }
 
 // capture stores a stable file and records a revision if its content changed.
@@ -388,4 +451,12 @@ func (r *reader) Read(p []byte) (int, error) {
 		r.err = err
 	}
 	return n, err
+}
+
+func digest(r io.Reader) (string, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }

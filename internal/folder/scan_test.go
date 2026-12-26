@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -53,7 +54,7 @@ func (s *sourceTest) reopen() {
 	if s.Source != nil {
 		s.Close()
 	}
-	source, err := OpenSource(s.t.Context(), s.data, s.dir, s.objects)
+	source, err := OpenSource(s.t.Context(), s.data, s.dir, s.objects, slog.New(slog.DiscardHandler))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -132,6 +133,49 @@ func TestScanIgnoresTouchedFile(t *testing.T) {
 	s.wantRow("a", 1, true, "")
 	if got := s.row("a").MtimeNs; got != when.UnixNano() {
 		t.Errorf("stored modification time = %d, want %d", got, when.UnixNano())
+	}
+}
+
+func TestOnlyStartupScanFindsEditWithSameSizeAndTime(t *testing.T) {
+	s := newSourceTest(t)
+	s.write("a", "old")
+	s.scanOnce("complete")
+	when := time.Unix(0, s.row("a").MtimeNs)
+	s.write("a", "new")
+	if err := os.Chtimes(filepath.Join(s.dir, "a"), when, when); err != nil {
+		t.Fatal(err)
+	}
+	s.scanOnce("complete")
+	s.wantRow("a", 1, true, "")
+	s.reopen()
+	s.scanOnce("complete")
+	s.wantRow("a", 2, true, "")
+}
+
+func TestStartupScanRestoresMissingObjectAndReportsCorruptOne(t *testing.T) {
+	s := newSourceTest(t)
+	s.write("missing", "first")
+	s.write("corrupt", "second")
+	s.scanOnce("complete")
+	object := func(name string) string {
+		id := s.row(name).ObjectID
+		return filepath.Join(s.data, "storage", "objects", id[:2], id)
+	}
+	if err := os.Remove(object("missing")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(object("corrupt"), []byte("damage"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.reopen()
+	s.scanOnce("partial")
+	s.wantRow("missing", 1, true, "")
+	s.wantRow("corrupt", 1, true, problemObject)
+	if err := s.objects.Verify(s.row("missing").ObjectID); err != nil {
+		t.Errorf("object after the startup scan: %v", err)
+	}
+	if got, err := os.ReadFile(object("corrupt")); err != nil || string(got) != "damage" {
+		t.Errorf("corrupt object = %q, %v, want it unchanged", got, err)
 	}
 }
 
@@ -284,15 +328,33 @@ func TestUnreadableEntriesStayListed(t *testing.T) {
 	s := newSourceTest(t)
 	s.write("dir/a", "one")
 	s.write("dir0", "sorted right after dir/")
+	s.write("file", "one")
 	s.scanOnce("complete")
-	p := filepath.Join(s.dir, "dir")
-	if err := os.Chmod(p, 0); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"dir", "file"} {
+		p := filepath.Join(s.dir, name)
+		if err := os.Chmod(p, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(p, 0700) })
 	}
-	t.Cleanup(func() { os.Chmod(p, 0700) })
+	s.reopen()
 	if r := s.scanOnce("partial"); r.unreadableDirs != 1 {
 		t.Errorf("unreadable directories = %d, want 1", r.unreadableDirs)
 	}
 	s.wantRow("dir/a", 1, true, problemUnreadable)
 	s.wantRow("dir0", 1, true, "")
+	s.wantRow("file", 1, true, problemUnreadable)
+}
+
+func TestCanceledScanIsInterrupted(t *testing.T) {
+	s := newSourceTest(t)
+	s.write("a", "one")
+	ctx, cancel := context.WithCancel(t.Context())
+	s.wait = func(context.Context, time.Duration) { cancel() }
+	if r := s.scan(ctx); r.outcome != "interrupted" {
+		t.Errorf("scan = %+v, want interrupted", r)
+	}
+	if !s.full {
+		t.Error("an interrupted scan counted as the startup scan")
+	}
 }
