@@ -23,7 +23,6 @@ const (
 )
 
 var (
-	errObject    = errors.New("object does not match its entry")
 	errNameTaken = errors.New("name already in use")
 	errBusy      = errors.New("destination keeps changing")
 	errLongName  = errors.New("name too long")
@@ -42,7 +41,7 @@ func reasonOf(err error) string {
 		return false
 	}
 	switch {
-	case is(errObject):
+	case is(ErrObject):
 		return reasonObject
 	case is(errNameTaken):
 		return reasonNameTaken
@@ -160,7 +159,7 @@ func makeDirs(root *os.Root, dir string) error {
 func (d *Dest) stage(ctx context.Context, root *os.Root, e Entry) (_ string, err error) {
 	object, err := d.objects.Get(e.ObjectID)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", errObject, err)
+		return "", fmt.Errorf("%w: %w", ErrObject, err)
 	}
 	defer object.Close()
 	if err := makeDirs(root, stagingDir); err != nil {
@@ -181,9 +180,9 @@ func (d *Dest) stage(ctx context.Context, root *os.Root, e Entry) (_ string, err
 	r := &reader{ctx: ctx, r: object, left: e.Size}
 	_, err = io.Copy(io.MultiWriter(f, h), r)
 	if r.err != nil {
-		err = fmt.Errorf("%w: %w", errObject, r.err)
+		err = fmt.Errorf("%w: %w", ErrObject, r.err)
 	} else if err == nil && (r.left != 0 || hex.EncodeToString(h.Sum(nil)) != e.ObjectID) {
-		err = errObject
+		err = ErrObject
 	}
 	if err != nil {
 		return "", errors.Join(err, f.Close())
