@@ -36,7 +36,7 @@ git worktree add --detach "$tmp/base" master
 (cd "$tmp/base" && go build -o "$tmp/storgod-base" ./cmd/storgod)
 go build -o "$tmp/storgod-new" ./cmd/storgod
 STORGO_BASELINE_BIN="$tmp/storgod-base" STORGO_CANDIDATE_BIN="$tmp/storgod-new" \
-  go test ./cmd/storgod -run TestBinaryCompatibility -count=1 -v
+  go test ./cmd/storgod -run 'TestBinaryCompatibility|TestFolderCompatibility' -count=1 -v
 git worktree remove "$tmp/base"
 ```
 
