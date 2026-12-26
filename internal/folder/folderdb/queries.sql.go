@@ -82,6 +82,41 @@ func (q *Queries) ConfirmSourceRevision(ctx context.Context, arg ConfirmSourceRe
 	return err
 }
 
+const countSourceStates = `-- name: CountSourceStates :many
+SELECT CAST(CASE WHEN f.problem <> '' THEN 'not_synced' WHEN r.outcome = '' THEN 'waiting'
+  ELSE r.outcome END AS TEXT) AS state, count(*) AS files
+FROM source_files f LEFT JOIN source_revisions r ON r.path = f.path AND r.revision = f.revision
+WHERE f.listed = 1 GROUP BY 1
+`
+
+type CountSourceStatesRow struct {
+	State string
+	Files int64
+}
+
+func (q *Queries) CountSourceStates(ctx context.Context) ([]CountSourceStatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, countSourceStates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountSourceStatesRow{}
+	for rows.Next() {
+		var i CountSourceStatesRow
+		if err := rows.Scan(&i.State, &i.Files); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createBinding = `-- name: CreateBinding :exec
 INSERT INTO binding (id, role, root_id, folder_id, seen_folder_id) VALUES (1, ?, ?, ?, '')
 `
@@ -280,6 +315,66 @@ func (q *Queries) ListPendingReceipts(ctx context.Context, arg ListPendingReceip
 			&i.Outcome,
 			&i.Reason,
 			&i.ReceiptPending,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSourceStatus = `-- name: ListSourceStatus :many
+SELECT f.path, f.revision, f.problem,
+  CAST(coalesce(r.outcome, '') AS TEXT) AS outcome, CAST(coalesce(r.reason, '') AS TEXT) AS reason,
+  CAST(coalesce(s.revision, 0) AS INTEGER) AS saved_revision,
+  CAST(coalesce(s.confirmed_at, 0) AS INTEGER) AS saved_at
+FROM source_files f
+LEFT JOIN source_revisions r ON r.path = f.path AND r.revision = f.revision
+LEFT JOIN source_revisions s ON s.path = f.path AND s.revision = (
+  SELECT max(m.revision) FROM source_revisions m
+  WHERE m.path = f.path AND m.outcome IN ('saved', 'conflict'))
+WHERE f.listed = 1 AND f.path > ?1
+ORDER BY f.path LIMIT ?2
+`
+
+type ListSourceStatusParams struct {
+	After    string
+	PageSize int64
+}
+
+type ListSourceStatusRow struct {
+	Path          string
+	Revision      int64
+	Problem       string
+	Outcome       string
+	Reason        string
+	SavedRevision int64
+	SavedAt       int64
+}
+
+func (q *Queries) ListSourceStatus(ctx context.Context, arg ListSourceStatusParams) ([]ListSourceStatusRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSourceStatus, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSourceStatusRow{}
+	for rows.Next() {
+		var i ListSourceStatusRow
+		if err := rows.Scan(
+			&i.Path,
+			&i.Revision,
+			&i.Problem,
+			&i.Outcome,
+			&i.Reason,
+			&i.SavedRevision,
+			&i.SavedAt,
 		); err != nil {
 			return nil, err
 		}
