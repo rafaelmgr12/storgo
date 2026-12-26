@@ -60,3 +60,12 @@ DELETE FROM dest_pending;
 
 -- name: SetFolderIDs :exec
 UPDATE binding SET folder_id = ?, seen_folder_id = ? WHERE id = 1;
+
+-- name: ListPendingReceipts :many
+SELECT * FROM dest_files
+WHERE receipt_pending = 1 AND path > sqlc.arg(after)
+ORDER BY path LIMIT sqlc.arg(page_size);
+
+-- name: ClearReceipt :exec
+UPDATE dest_files SET receipt_pending = 0
+WHERE path = ? AND revision = ? AND object_id = ? AND outcome = ? AND reason = ?;

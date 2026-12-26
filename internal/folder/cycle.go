@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"time"
 
@@ -16,6 +17,7 @@ type cycleSummary struct {
 	outcome, first                                 string
 	pages, entries, current                        int
 	saved, conflicts, blocked, failed, regressions int
+	receipts                                       int
 }
 
 func (s *cycleSummary) record(class string) {
@@ -39,7 +41,7 @@ func (d *Dest) Run(ctx context.Context) {
 		d.log.Info("folder_cycle", "outcome", s.outcome, "duration_ms", d.now().Sub(start).Milliseconds(),
 			"pages", s.pages, "entries", s.entries, "current", s.current, "saved", s.saved,
 			"conflicts", s.conflicts, "blocked", s.blocked, "failed", s.failed,
-			"regressions", s.regressions, "first_error", s.first)
+			"regressions", s.regressions, "receipts", s.receipts, "first_error", s.first)
 		if s.outcome == "stopped" {
 			return
 		}
@@ -116,6 +118,11 @@ func (d *Dest) pull(ctx context.Context, s *cycleSummary) error {
 	if err := d.recover(ctx, root); err != nil {
 		return err
 	}
+	// If the source is away, the first page names a better reason.
+	resent, err := d.resend(ctx, s)
+	if err != nil {
+		return err
+	}
 	for after := ""; ; {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -130,14 +137,18 @@ func (d *Dest) pull(ctx context.Context, s *cycleSummary) error {
 		s.pages++
 		s.entries += len(p.Entries)
 		for _, e := range p.Entries {
-			if err := d.handle(ctx, root, e, s); err != nil {
+			if err := d.handle(ctx, root, p.FolderID, e, s); err != nil {
 				return err
 			}
 		}
 		if after = p.Next; after == "" {
-			return nil
+			break
 		}
 	}
+	if !resent {
+		s.record("receipt")
+	}
+	return nil
 }
 
 // observe binds the first folder ID and rejects any other one later. It
@@ -175,7 +186,7 @@ func (d *Dest) observe(ctx context.Context, id string) error {
 
 // handle applies one entry if its revision is newer than the last one that B
 // handled, or if that one did not end yet.
-func (d *Dest) handle(ctx context.Context, root *os.Root, e Entry, s *cycleSummary) error {
+func (d *Dest) handle(ctx context.Context, root *os.Root, folderID string, e Entry, s *cycleSummary) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -193,20 +204,28 @@ func (d *Dest) handle(ctx context.Context, root *os.Root, e Entry, s *cycleSumma
 		return nil
 	}
 
-	if err := d.fetch(ctx, e); err != nil {
+	var r result
+	if err := d.fetch(ctx, e); err == nil {
+		if r, err = d.save(ctx, root, e, row.DeliveredID); err != nil {
+			return err
+		}
+	} else {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if errors.Is(err, ErrIdentity) {
 			return &remoteError{err}
 		}
-		s.failed++
-		s.record("transfer")
-		return nil
-	}
-	r, err := d.save(ctx, root, e, row.DeliveredID)
-	if err != nil {
-		return err
+		reason := localReason(err)
+		if reason == "" {
+			s.failed++
+			s.record("transfer")
+			return nil
+		}
+		r = result{OutcomeBlocked, reason}
+		if err := d.commit(ctx, e, r); err != nil {
+			return err
+		}
 	}
 
 	switch r.outcome {
@@ -218,7 +237,19 @@ func (d *Dest) handle(ctx context.Context, root *os.Root, e Entry, s *cycleSumma
 		s.blocked++
 		s.record(r.reason)
 	}
-	return nil
+	row, err = d.state.queries.GetDestFile(ctx, e.Path)
+	if err != nil {
+		return err
+	}
+	if !row.ReceiptPending {
+		return nil
+	}
+	err = d.send(ctx, folderID, row, s)
+	if errors.Is(err, errReceipt) {
+		s.record("receipt") // The next cycle sends it again.
+		return nil
+	}
+	return err
 }
 
 // fetch downloads the object of e unless B already has it.
@@ -231,4 +262,72 @@ func (d *Dest) fetch(ctx context.Context, e Entry) error {
 		return err
 	}
 	return d.remote.Fetch(ctx, e)
+}
+
+// localReason returns the reason of a failed download that B can report, or
+// an empty string if only the connection failed.
+func localReason(err error) string {
+	// A plain errno also implements net.Error, so look for the socket itself.
+	var network *net.OpError
+	if errors.As(err, &network) {
+		return ""
+	}
+	switch reason := reasonOf(err); reason {
+	case reasonObject, reasonDiskFull, reasonPermission:
+		return reason
+	default:
+		return ""
+	}
+}
+
+// resend delivers the receipts that the source has not acknowledged. It gives
+// up, returning false, once the source stops answering.
+func (d *Dest) resend(ctx context.Context, s *cycleSummary) (bool, error) {
+	b, err := d.state.queries.GetBinding(ctx)
+	if err != nil {
+		return false, err
+	}
+	for after := ""; ; {
+		rows, err := d.state.queries.ListPendingReceipts(ctx, folderdb.ListPendingReceiptsParams{After: after, PageSize: PageSize})
+		if err != nil {
+			return false, err
+		}
+		for _, row := range rows {
+			switch err := d.send(ctx, b.FolderID, row, s); {
+			case errors.Is(err, ErrUnknownRevision):
+				s.record("receipt")
+			case errors.Is(err, errReceipt):
+				return false, nil
+			case err != nil:
+				return false, err
+			}
+			after = row.Path
+		}
+		if len(rows) < PageSize {
+			return true, nil
+		}
+	}
+}
+
+// errReceipt means that a receipt stays pending.
+var errReceipt = errors.New("receipt not acknowledged")
+
+// send delivers one receipt. Only an answer from the source clears it.
+func (d *Dest) send(ctx context.Context, folderID string, row folderdb.DestFile, s *cycleSummary) error {
+	err := d.remote.Confirm(ctx, Receipt{
+		FolderID: folderID, Path: row.Path, Revision: row.Revision,
+		ObjectID: row.ObjectID, Outcome: row.Outcome, Reason: row.Reason,
+	})
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, ErrIdentity):
+		return &remoteError{err}
+	case err != nil:
+		return fmt.Errorf("%w: %w", errReceipt, err)
+	}
+	s.receipts++
+	return d.state.queries.ClearReceipt(ctx, folderdb.ClearReceiptParams{
+		Path: row.Path, Revision: row.Revision, ObjectID: row.ObjectID, Outcome: row.Outcome, Reason: row.Reason,
+	})
 }
