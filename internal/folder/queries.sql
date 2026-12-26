@@ -25,3 +25,15 @@ ON CONFLICT (path) DO UPDATE SET listed = 1, problem = excluded.problem;
 -- name: SetUnreadableBetween :exec
 UPDATE source_files SET problem = 'unreadable'
 WHERE listed = 1 AND path > sqlc.arg(low) AND path < sqlc.arg(high);
+
+-- name: ListEntries :many
+SELECT path, revision, object_id, size FROM source_files
+WHERE listed = 1 AND revision > 0 AND path > sqlc.arg(after)
+ORDER BY path LIMIT sqlc.arg(page_size);
+
+-- name: GetSourceRevision :one
+SELECT * FROM source_revisions WHERE path = ? AND revision = ?;
+
+-- name: ConfirmSourceRevision :exec
+UPDATE source_revisions SET outcome = ?, reason = ?, confirmed_at = ?
+WHERE path = ? AND revision = ?;

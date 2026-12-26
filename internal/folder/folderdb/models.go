@@ -13,3 +13,12 @@ type SourceFile struct {
 	Listed   bool
 	Problem  string
 }
+
+type SourceRevision struct {
+	Path        string
+	Revision    int64
+	ObjectID    string
+	Outcome     string
+	Reason      string
+	ConfirmedAt int64
+}

@@ -25,6 +25,30 @@ func (q *Queries) AddSourceRevision(ctx context.Context, arg AddSourceRevisionPa
 	return err
 }
 
+const confirmSourceRevision = `-- name: ConfirmSourceRevision :exec
+UPDATE source_revisions SET outcome = ?, reason = ?, confirmed_at = ?
+WHERE path = ? AND revision = ?
+`
+
+type ConfirmSourceRevisionParams struct {
+	Outcome     string
+	Reason      string
+	ConfirmedAt int64
+	Path        string
+	Revision    int64
+}
+
+func (q *Queries) ConfirmSourceRevision(ctx context.Context, arg ConfirmSourceRevisionParams) error {
+	_, err := q.db.ExecContext(ctx, confirmSourceRevision,
+		arg.Outcome,
+		arg.Reason,
+		arg.ConfirmedAt,
+		arg.Path,
+		arg.Revision,
+	)
+	return err
+}
+
 const createBinding = `-- name: CreateBinding :exec
 INSERT INTO binding (id, role, root_id, folder_id, seen_folder_id) VALUES (1, ?, ?, ?, '')
 `
@@ -80,6 +104,75 @@ func (q *Queries) GetSourceFile(ctx context.Context, path string) (SourceFile, e
 		&i.Problem,
 	)
 	return i, err
+}
+
+const getSourceRevision = `-- name: GetSourceRevision :one
+SELECT path, revision, object_id, outcome, reason, confirmed_at FROM source_revisions WHERE path = ? AND revision = ?
+`
+
+type GetSourceRevisionParams struct {
+	Path     string
+	Revision int64
+}
+
+func (q *Queries) GetSourceRevision(ctx context.Context, arg GetSourceRevisionParams) (SourceRevision, error) {
+	row := q.db.QueryRowContext(ctx, getSourceRevision, arg.Path, arg.Revision)
+	var i SourceRevision
+	err := row.Scan(
+		&i.Path,
+		&i.Revision,
+		&i.ObjectID,
+		&i.Outcome,
+		&i.Reason,
+		&i.ConfirmedAt,
+	)
+	return i, err
+}
+
+const listEntries = `-- name: ListEntries :many
+SELECT path, revision, object_id, size FROM source_files
+WHERE listed = 1 AND revision > 0 AND path > ?1
+ORDER BY path LIMIT ?2
+`
+
+type ListEntriesParams struct {
+	After    string
+	PageSize int64
+}
+
+type ListEntriesRow struct {
+	Path     string
+	Revision int64
+	ObjectID string
+	Size     int64
+}
+
+func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]ListEntriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEntries, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntriesRow{}
+	for rows.Next() {
+		var i ListEntriesRow
+		if err := rows.Scan(
+			&i.Path,
+			&i.Revision,
+			&i.ObjectID,
+			&i.Size,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const saveSourceFile = `-- name: SaveSourceFile :exec
