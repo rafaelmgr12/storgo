@@ -43,7 +43,11 @@ func New(root, addr string) (*Node, error) {
 type Options struct {
 	PublishCatalog   bool
 	PullFrom, PullID string
-	Logger           *slog.Logger
+	// SyncSource and SyncToID publish a folder to one node.
+	SyncSource, SyncToID string
+	// SyncDest, SyncFrom and SyncFromID receive the folder of one node.
+	SyncDest, SyncFrom, SyncFromID string
+	Logger                         *slog.Logger
 }
 
 // NewWithOptions enables only the explicitly configured roles.
@@ -53,6 +57,9 @@ func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node
 		return nil, err
 	}
 	if err := pull.Validate(opts.PullFrom, opts.PullID, id); err != nil {
+		return nil, err
+	}
+	if err := opts.validateSync(root, id); err != nil {
 		return nil, err
 	}
 	n := &Node{
