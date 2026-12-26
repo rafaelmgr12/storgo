@@ -54,7 +54,7 @@ func (d *destTest) entry(name string, revision int64, content string) Entry {
 	return Entry{Path: name, Revision: revision, ObjectID: id, Size: int64(len(content))}
 }
 
-// deliver saves e as one cycle would.
+// deliver recovers and saves e as one cycle would.
 func (d *destTest) deliver(e Entry) (result, error) {
 	d.t.Helper()
 	root, err := d.state.openRoot()
@@ -62,6 +62,9 @@ func (d *destTest) deliver(e Entry) (result, error) {
 		d.t.Fatal(err)
 	}
 	defer root.Close()
+	if err := d.recover(d.t.Context(), root); err != nil {
+		return result{}, err
+	}
 	return d.save(d.t.Context(), root, e, d.row(e.Path).DeliveredID)
 }
 

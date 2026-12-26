@@ -64,7 +64,7 @@ func reasonOf(err error) string {
 
 // save writes e, whose object is already stored, and commits the result.
 // delivered is the object that B last wrote to this path, or empty. An error
-// means that the cycle must stop.
+// means that the cycle must stop. Recovery then finishes or undoes the change.
 func (d *Dest) save(ctx context.Context, root *os.Root, e Entry, delivered string) (result, error) {
 	staged, err := d.stage(ctx, root, e)
 	if ctx.Err() != nil {
@@ -110,6 +110,7 @@ func (d *Dest) settle(ctx context.Context, root *os.Root, e Entry, r result, sta
 		return err
 	}
 	d.step("committed")
+	// Without a pending row, recovery deletes whatever this leaves behind.
 	_ = root.Remove(staged)
 	d.step("removed")
 	return nil
