@@ -66,9 +66,9 @@ check from [section 3](../tech-specs/0006-one-way-folder-sync.md#3-folder-bindin
 and [section 4](../tech-specs/0006-one-way-folder-sync.md#4-scanning-on-a).
 Add `internal/folder` to the package table in [AGENTS.md](../../AGENTS.md).
 
-- [ ] Reopen the database, reject the other role, a newer schema and an
+- [x] Reopen the database, reject the other role, a newer schema and an
   unreadable file. Never replace an existing database.
-- [ ] Remove or change `.storgo/id` and expect an error. Move the folder and
+- [x] Remove or change `.storgo/id` and expect an error. Move the folder and
   expect success. Delete `folder.db` and expect the same root ID with a new
   folder ID.
 - [x] Fuzz the path check. An accepted path must stay local according to

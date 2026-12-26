@@ -78,6 +78,7 @@ as the schema for both the publisher and [sqlc](../sqlc.yaml). The daemon
 embeds the SQL files and applies pending versions at publisher startup.
 Generated Go files are committed so normal builds, Docker and tests need
 only the existing Go dependencies.
+Folder sync follows the same rules in [internal/folder](../internal/folder).
 
 For catalog changes, install [sqlc v1.31.1](https://github.com/sqlc-dev/sqlc/releases/tag/v1.31.1)
 on your PATH or pass `SQLC=/path/to/sqlc` to Make.
