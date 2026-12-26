@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,7 +40,7 @@ func (d *destTest) reopen() {
 	if d.Dest != nil {
 		d.Close()
 	}
-	dest, err := OpenDest(d.t.Context(), d.data, d.dir, d.objects, d.remote)
+	dest, err := OpenDest(d.t.Context(), d.data, d.dir, d.objects, d.remote, slog.New(slog.DiscardHandler))
 	if err != nil {
 		d.t.Fatal(err)
 	}
