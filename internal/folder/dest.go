@@ -9,6 +9,26 @@ import (
 	"github.com/rafaelmgr12/storgo/internal/folder/folderdb"
 )
 
+// Remote errors that decide how a cycle continues. Any other error counts as
+// a failed transfer.
+var (
+	// ErrIdentity means that another node answered at the source address.
+	ErrIdentity = errors.New("unexpected source identity")
+	// ErrProtocol means that the source sent an invalid reply.
+	ErrProtocol = errors.New("invalid folder response")
+	// ErrUnavailable means that the source offers no folder to this node.
+	ErrUnavailable = errors.New("folder unavailable on the source")
+	// ErrObject means that no object matches an entry.
+	ErrObject = errors.New("object does not match its entry")
+)
+
+// Remote talks to the source. It validates identities and complete pages.
+type Remote interface {
+	List(ctx context.Context, after string) (Page, error)
+	// Fetch stores the verified object of e in the local object store.
+	Fetch(ctx context.Context, e Entry) error
+}
+
 // DestObjects opens the verified objects that the destination has received.
 type DestObjects interface {
 	Get(id string) (io.ReadCloser, error)
@@ -18,17 +38,18 @@ type DestObjects interface {
 type Dest struct {
 	state   *state
 	objects DestObjects
+	remote  Remote
 	// step runs after each point where a crash leaves a different state.
 	step func(point string)
 }
 
 // OpenDest binds the folder at path to <data>/folder.db.
-func OpenDest(ctx context.Context, data, path string, objects DestObjects) (*Dest, error) {
+func OpenDest(ctx context.Context, data, path string, objects DestObjects, remote Remote) (*Dest, error) {
 	s, err := openState(ctx, data, path, RoleDest)
 	if err != nil {
 		return nil, err
 	}
-	return &Dest{state: s, objects: objects, step: func(string) {}}, nil
+	return &Dest{state: s, objects: objects, remote: remote, step: func(string) {}}, nil
 }
 
 // Close closes the database.
