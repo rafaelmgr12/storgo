@@ -20,9 +20,10 @@ var (
 	ErrBadFolderReply    = errors.New("invalid folder response")
 )
 
-// FolderSource serves the entries of one folder.
+// FolderSource serves the entries of one folder and records its receipts.
 type FolderSource interface {
 	Page(ctx context.Context, after string) (folder.Page, error)
+	Confirm(ctx context.Context, r folder.Receipt) error
 }
 
 // WithFolder returns a copy of t that offers source to the node named dest.
@@ -50,6 +51,17 @@ type folderPage struct {
 	FolderID string        `json:"folder_id"`
 	Entries  []folderEntry `json:"entries"`
 	Next     *string       `json:"next_cursor"`
+}
+
+type folderReceipt struct {
+	Type     string `json:"type"`
+	NodeID   string `json:"node_id"`
+	FolderID string `json:"folder_id"`
+	Path     string `json:"path"`
+	Revision int64  `json:"revision"`
+	ObjectID string `json:"object_id"`
+	Outcome  string `json:"outcome"`
+	Reason   string `json:"reason"`
 }
 
 // encodeFolder leaves <, > and & as they are. Each byte of a valid path then
@@ -115,6 +127,31 @@ func (t Peer) serveFolder(ctx context.Context, c io.Writer, raw []byte) {
 	}
 }
 
+func (t Peer) serveReceipt(ctx context.Context, c io.Writer, raw []byte) {
+	fail := func(reason string) { _ = writeMessage(c, message{Type: "error", Error: reason}) }
+	m := folderFields(raw, 8)
+	var kind, id string
+	if t.folder == nil || !field(m, "node_id", &id) || id != t.folderDest {
+		fail("folder unavailable")
+		return
+	}
+	var r folder.Receipt
+	if len(m) != 8 || !field(m, "type", &kind) || !field(m, "folder_id", &r.FolderID) ||
+		!field(m, "path", &r.Path) || !field(m, "revision", &r.Revision) || !field(m, "object_id", &r.ObjectID) ||
+		!field(m, "outcome", &r.Outcome) || !field(m, "reason", &r.Reason) {
+		fail("unknown revision")
+		return
+	}
+	switch err := t.folder.Confirm(ctx, r); {
+	case err == nil:
+		_ = writeMessage(c, message{Type: "folder_receipt_ok", NodeID: t.nodeID})
+	case errors.Is(err, folder.ErrUnknownRevision):
+		fail("unknown revision")
+	default:
+		fail("folder unavailable")
+	}
+}
+
 // FolderPage requests the entries after a path and validates the whole page
 // against the expected source.
 func (t Peer) FolderPage(ctx context.Context, addr, expected, after string) (folder.Page, error) {
@@ -140,6 +177,8 @@ func folderReply(raw []byte, want, expected string, size int) (map[string]json.R
 		switch reason {
 		case "folder unavailable", "unknown request":
 			return nil, ErrFolderUnavailable
+		case "unknown revision":
+			return nil, folder.ErrUnknownRevision
 		}
 	}
 	if kind != want || len(m) != size {
@@ -185,4 +224,21 @@ func decodeEntry(raw []byte) (folder.Entry, bool) {
 	ok := field(m, "path", &e.Path) && field(m, "revision", &e.Revision) &&
 		field(m, "object_id", &e.ObjectID) && field(m, "size", &e.Size)
 	return e, ok && folder.ValidPath(e.Path) && e.Revision > 0 && store.ValidObjectID(e.ObjectID) && validTransferSize(e.Size)
+}
+
+// SendReceipt returns nil only after the expected source committed r.
+func (t Peer) SendReceipt(ctx context.Context, addr, expected string, r folder.Receipt) error {
+	req, err := encodeFolder(folderReceipt{
+		Type: "folder_receipt", NodeID: t.nodeID, FolderID: r.FolderID, Path: r.Path,
+		Revision: r.Revision, ObjectID: r.ObjectID, Outcome: r.Outcome, Reason: r.Reason,
+	})
+	if err != nil {
+		return err
+	}
+	raw, err := p2p.Call(ctx, addr, req)
+	if err != nil {
+		return err
+	}
+	_, err = folderReply(raw, "folder_receipt_ok", expected, 2)
+	return err
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -22,14 +23,20 @@ var (
 )
 
 type folderStub struct {
-	page  folder.Page
-	err   error
-	after string
+	page     folder.Page
+	err      error
+	after    string
+	receipts []folder.Receipt
 }
 
 func (s *folderStub) Page(_ context.Context, after string) (folder.Page, error) {
 	s.after = after
 	return s.page, s.err
+}
+
+func (s *folderStub) Confirm(_ context.Context, r folder.Receipt) error {
+	s.receipts = append(s.receipts, r)
+	return s.err
 }
 
 // serveFrame returns the reply of p to one raw request.
@@ -89,6 +96,40 @@ func TestFolderRequest(t *testing.T) {
 	stub.err = errors.New("secret path in a database error")
 	if got, want := serveFrame(t, p, request("")), errorReply("folder unavailable"); got != want {
 		t.Errorf("reply after a failure = %s, want %s", got, want)
+	}
+}
+
+func TestFolderReceipt(t *testing.T) {
+	stub := &folderStub{}
+	p := New(sourceID, nil, nil).WithFolder(stub, destID)
+	valid := `{"type":"folder_receipt","node_id":"` + destID + `","folder_id":"` + folderID +
+		`","path":"a","revision":3,"object_id":"` + objectID + `","outcome":"saved","reason":""}`
+	if got, want := serveFrame(t, p, valid), `{"type":"folder_receipt_ok","node_id":"`+sourceID+`"}`; got != want {
+		t.Fatalf("reply = %s, want %s", got, want)
+	}
+	want := folder.Receipt{FolderID: folderID, Path: "a", Revision: 3, ObjectID: objectID, Outcome: "saved"}
+	if !slices.Equal(stub.receipts, []folder.Receipt{want}) {
+		t.Fatalf("receipts = %+v, want %+v", stub.receipts, want)
+	}
+
+	for name, change := range map[string][3]string{
+		"other node":      {destID, objectID, "folder unavailable"},
+		"missing reason":  {`,"reason":""`, "", "unknown revision"},
+		"null reason":     {`"reason":""`, `"reason":null`, "unknown revision"},
+		"unknown field":   {`"reason":""`, `"reason":"","x":1`, "folder unavailable"},
+		"duplicate field": {`"path":"a"`, `"path":"a","path":"b"`, "folder unavailable"},
+		"wrong case":      {`"path"`, `"Path"`, "unknown revision"},
+		"fraction":        {`"revision":3`, `"revision":3.5`, "unknown revision"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := serveFrame(t, p, strings.Replace(valid, change[0], change[1], 1))
+			if got != errorReply(change[2]) {
+				t.Errorf("reply = %s, want %s", got, errorReply(change[2]))
+			}
+		})
+	}
+	if len(stub.receipts) != 1 {
+		t.Errorf("rejected requests reached the folder: %+v", stub.receipts)
 	}
 }
 
@@ -167,6 +208,20 @@ func TestFullFolderPageFitsInOneFrame(t *testing.T) {
 		if err != nil || !slices.Equal(got.Entries, page.Entries) || got.Next != page.Next {
 			t.Errorf("page of %q changed in %d bytes: %v", fill, len(reply), err)
 		}
+	}
+}
+
+func TestFetchSizedRejectsOtherSize(t *testing.T) {
+	object := &scriptedConn{}
+	if err := writeMessage(&object.response, message{Type: "object", ID: "id", Size: 3, NodeID: sourceID}); err != nil {
+		t.Fatal(err)
+	}
+	p := Peer{dial: func(context.Context, string) (net.Conn, error) { return object, nil }, store: transferStub{put: func(string, int64, io.Reader) error {
+		t.Error("stored an object of the wrong size")
+		return nil
+	}}}
+	if err := p.FetchSized(t.Context(), "peer", "id", sourceID, 4); !errors.Is(err, ErrFetchRejected) {
+		t.Errorf("FetchSized error = %v, want %v", err, ErrFetchRejected)
 	}
 }
 
