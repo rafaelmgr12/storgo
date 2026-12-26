@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted in [#121](https://github.com/rafaelmgr12/storgo/pull/121), after the [macOS check](#5-saving-on-b) passed. |
+| Status | Accepted in [#121](https://github.com/rafaelmgr12/storgo/pull/121), after the [macOS check](#5-saving-on-b) passed. Status fields, recovery and diagnostics were clarified during implementation. |
 | Decision | [RFC 0006](../rfcs/0006-one-way-folder-sync.md) |
 | Baseline | [Storgo at 77c9419](https://github.com/rafaelmgr12/storgo/tree/77c94192a9a8c800dec034814f9dadf3b6d9ee6e) |
 | Target | One source folder on A, one destination folder on B, trusted network, Linux and macOS |
@@ -51,9 +51,16 @@ file has `path`, `revision`, `state`, `reason`, `saved_revision` and `saved_at`.
 
 `all_saved` is true only if a scan finished since startup and every listed
 file is `saved` or `conflict`. It is false if any file is `not_synced`, any
-name is unsupported or the last scan failed. Ignored files, symlinks and
-special files appear in `counts` and do not affect it. On B, the status shows
-local outcomes, pending receipts and the last error class.
+name is unsupported, any directory is unreadable or the last scan failed.
+Ignored files, symlinks and special files appear in `counts` and do not affect
+it. On B, the status shows local outcomes, pending receipts and the last error
+class. A pending receipt also makes `all_saved` false there.
+
+`scanned_at` is the time when the last finished scan or cycle **started**, so an
+edit made while it ran is not claimed as covered. The status also has
+`folder_id`, `last_error` and, on B, `seen_folder_id` and a `receipt_pending`
+flag for each file. Accepting the ID that B already uses returns 200 and changes
+nothing.
 
 ## 2. Ownership and lifecycle
 
@@ -122,9 +129,11 @@ Run a scan at startup and 30 seconds after each scan ends.
    not do this below a directory that could not be read.
 
 Use the problems `too_large`, `unreadable`, `unstable` and `object`. The last
-one means the stored object is corrupt, which Storgo never replaces. Keep
-listing the last recorded revision while a file has a problem. Unsupported
-names are only counted, because they may not be valid text.
+one means that the stored object is corrupt, which Storgo never replaces, or
+that A could not store it, for example because its disk is full. Files below a
+directory that could not be read become `unreadable`. Keep listing the last
+recorded revision while a file has a problem. Unsupported names are only
+counted, because they may not be valid text.
 
 A valid path is slash-separated UTF-8 of at most 1,024 bytes, with components
 of at most 255 bytes. It has no empty, `.` or `..` component, control character
@@ -167,7 +176,8 @@ file that came out. If it is neither `delivered_id` nor the new object, a user
 edited it during the comparison. Hard link that file beside the destination
 under the local name and record `conflict`. The link keeps later writes from a
 program that still has the file open. A swap also succeeds if the destination
-has just become a directory. In that case swap back and report `path`.
+has just become a directory. In that case swap back and report `path`. If the
+local name would be too long, report `path` before the swap.
 
 The [swap tests](../../internal/folder/swap_test.go) passed in CI on
 [macOS arm64](https://github.com/rafaelmgr12/storgo/actions/runs/51868596551/job/160360050356)
@@ -183,12 +193,17 @@ Use the reasons `disk_full`, `permission`, `path`, `name_taken`, `no_swap`,
 
 ### Recovery
 
-Before the first cycle, inspect the staging directory.
+At the start of every cycle, inspect the staging directory. An error can
+interrupt a change as well as a crash can.
 
 - Without a `dest_pending` row, staged files are incomplete copies. Delete them.
-- With a row, a staged file is disposable if it matches the new object or
-  `previous_id`, or if it is the same file as the destination or conflict copy
-  through a hard link. Delete the staged name and process the entry again.
+- With a row, the change already happened if the staged file is the same file as
+  the destination or conflict copy through a hard link, if it matches
+  `previous_id`, or if the destination matches the new object. Record that
+  outcome and delete the staged name. Processing the entry again could report a
+  false conflict if A has moved to a later revision.
+- If the staged file matches the new object and the destination does not, nothing
+  changed. Delete the staged name and process the entry again.
 - Any other staged file is a local edit that the swap removed. Save it under
   the local name, record `conflict` and only then delete the staged name.
 
@@ -235,7 +250,8 @@ answering.
 Run a cycle at startup and 30 seconds after each cycle ends. Send pending
 receipts first, then read the pages and send each new receipt after its commit.
 Clear `receipt_pending` only after A's answer. A failed receipt does not stop
-later files. Send a `blocked` receipt only when its reason changes.
+later files. If A cannot be reached while B resends, leave the rest for the next
+cycle and go on to the pages. Send a `blocked` receipt only when its reason changes.
 
 Stop the cycle on a node ID or folder ID mismatch. For a changed folder ID,
 save it in `seen_folder_id` and wait for `sync-accept`. For a revision that
@@ -243,7 +259,12 @@ went backwards, count it and continue with other files.
 
 Emit one `folder_scan` log per scan and one `folder_cycle` log per cycle, with
 the outcome, duration, counts and first error class. Omit paths, IDs, raw
-errors and addresses.
+errors and addresses. Outcomes are `complete`, `partial`, `failed` and
+`interrupted`. A cycle can also be `unavailable`, when no page arrived, or
+`stopped`, when a local edit stays in staging. Error classes are the problems
+and reasons above and `folder`, `database`, `canceled`, `staged_edit`,
+`folder_id`, `identity`, `protocol`, `unavailable`, `network`, `transfer`,
+`receipt`, `revision` and `unsupported`.
 
 ## 8. Compatibility and limits
 
