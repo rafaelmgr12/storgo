@@ -30,6 +30,8 @@ type Remote interface {
 	List(ctx context.Context, after string) (Page, error)
 	// Fetch stores the verified object of e in the local object store.
 	Fetch(ctx context.Context, e Entry) error
+	// Confirm returns nil only after the source committed r.
+	Confirm(ctx context.Context, r Receipt) error
 }
 
 // DestObjects opens the verified objects that the destination has received.

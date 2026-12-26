@@ -34,6 +34,30 @@ func (q *Queries) ClearPending(ctx context.Context) error {
 	return err
 }
 
+const clearReceipt = `-- name: ClearReceipt :exec
+UPDATE dest_files SET receipt_pending = 0
+WHERE path = ? AND revision = ? AND object_id = ? AND outcome = ? AND reason = ?
+`
+
+type ClearReceiptParams struct {
+	Path     string
+	Revision int64
+	ObjectID string
+	Outcome  string
+	Reason   string
+}
+
+func (q *Queries) ClearReceipt(ctx context.Context, arg ClearReceiptParams) error {
+	_, err := q.db.ExecContext(ctx, clearReceipt,
+		arg.Path,
+		arg.Revision,
+		arg.ObjectID,
+		arg.Outcome,
+		arg.Reason,
+	)
+	return err
+}
+
 const confirmSourceRevision = `-- name: ConfirmSourceRevision :exec
 UPDATE source_revisions SET outcome = ?, reason = ?, confirmed_at = ?
 WHERE path = ? AND revision = ?
@@ -214,6 +238,48 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 			&i.Revision,
 			&i.ObjectID,
 			&i.Size,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPendingReceipts = `-- name: ListPendingReceipts :many
+SELECT path, revision, object_id, delivered_id, outcome, reason, receipt_pending FROM dest_files
+WHERE receipt_pending = 1 AND path > ?1
+ORDER BY path LIMIT ?2
+`
+
+type ListPendingReceiptsParams struct {
+	After    string
+	PageSize int64
+}
+
+func (q *Queries) ListPendingReceipts(ctx context.Context, arg ListPendingReceiptsParams) ([]DestFile, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingReceipts, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DestFile{}
+	for rows.Next() {
+		var i DestFile
+		if err := rows.Scan(
+			&i.Path,
+			&i.Revision,
+			&i.ObjectID,
+			&i.DeliveredID,
+			&i.Outcome,
+			&i.Reason,
+			&i.ReceiptPending,
 		); err != nil {
 			return nil, err
 		}

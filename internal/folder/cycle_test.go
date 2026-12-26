@@ -3,6 +3,9 @@ package folder
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -22,11 +25,13 @@ type fakeRemote struct {
 	files    map[string]string // Object ID to content.
 	entries  []Entry
 
-	list  func(call int) error
-	fetch func(e Entry) error
+	list    func(call int) error
+	fetch   func(e Entry) error
+	confirm func(r Receipt) error
 
-	lists   []string
-	fetches []string
+	lists    []string
+	fetches  []string
+	receipts []Receipt
 }
 
 func newCycleTest(t *testing.T) (*destTest, *fakeRemote) {
@@ -76,6 +81,31 @@ func (f *fakeRemote) Fetch(_ context.Context, e Entry) error {
 	return f.d.objects.PutVerified(e.ObjectID, e.Size, strings.NewReader(f.files[e.ObjectID]))
 }
 
+func (f *fakeRemote) Confirm(_ context.Context, r Receipt) error {
+	if f.confirm != nil {
+		if err := f.confirm(r); err != nil {
+			return err
+		}
+	}
+	f.receipts = append(f.receipts, r)
+	return nil
+}
+
+func (f *fakeRemote) wantReceipts(want ...string) {
+	f.d.t.Helper()
+	var got []string
+	for _, r := range f.receipts {
+		got = append(got, strings.TrimSpace(fmt.Sprintf("%s r%d %s %s", r.Path, r.Revision, r.Outcome, r.Reason)))
+		if r.FolderID != f.folderID {
+			f.d.t.Errorf("receipt for folder %s, want %s", r.FolderID, f.folderID)
+		}
+	}
+	if !slices.Equal(got, want) {
+		f.d.t.Errorf("receipts = %q, want %q", got, want)
+	}
+	f.receipts = nil
+}
+
 func (d *destTest) wantCycle(outcome, first string) cycleSummary {
 	d.t.Helper()
 	s := d.cycle(d.t.Context())
@@ -83,6 +113,37 @@ func (d *destTest) wantCycle(outcome, first string) cycleSummary {
 		d.t.Fatalf("cycle = %+v, want %s with first error %s", s, outcome, first)
 	}
 	return s
+}
+
+func TestCycleDeliversEachRevisionOnce(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.pageSize = 2
+	for _, name := range []string{"a", "b", "c", "d", "e"} {
+		f.offer(name, 1, "content of "+name)
+	}
+	if s := d.wantCycle("complete", "none"); s.pages != 3 || s.entries != 5 || s.saved != 5 || s.receipts != 5 {
+		t.Errorf("first cycle = %+v, want 5 files saved from 3 pages", s)
+	}
+	f.wantReceipts("a r1 saved", "b r1 saved", "c r1 saved", "d r1 saved", "e r1 saved")
+
+	f.fetches = nil
+	if s := d.wantCycle("complete", "none"); s.current != 5 || s.saved != 0 {
+		t.Errorf("second cycle = %+v, want 5 current files", s)
+	}
+	f.wantReceipts()
+	if len(f.fetches) != 0 {
+		t.Errorf("fetched %v again", f.fetches)
+	}
+
+	// Y and then X again: B already has X, but the revision is new.
+	f.offer("a", 2, "Y")
+	d.wantCycle("complete", "none")
+	f.offer("a", 3, "content of a")
+	d.wantCycle("complete", "none")
+	f.wantReceipts("a r2 saved", "a r3 saved")
+	if got, err := os.ReadFile(d.path("a")); err != nil || string(got) != "content of a" {
+		t.Errorf("a = %q, %v, want the restored content", got, err)
+	}
 }
 
 func TestDeletedDestinationWaitsForNewRevision(t *testing.T) {
@@ -100,20 +161,42 @@ func TestDeletedDestinationWaitsForNewRevision(t *testing.T) {
 }
 
 func TestCycleContinuesAfterOneFileFails(t *testing.T) {
-	d, f := newCycleTest(t)
-	f.offer("a", 1, "one")
-	f.offer("b", 1, "two")
-	f.fetch = func(e Entry) error {
-		if e.Path == "a" {
-			return syscall.ECONNRESET
-		}
-		return nil
+	for _, tt := range []struct {
+		name, first, reason string
+		err                 error
+	}{
+		{"connection", "transfer", "", syscall.ECONNRESET},
+		{"refused socket", "transfer", "", &net.OpError{Op: "dial", Err: syscall.EACCES}},
+		{"truncated object", "transfer", "", io.ErrUnexpectedEOF},
+		{"rejected object", reasonObject, reasonObject, fmt.Errorf("%w: missing", ErrObject)},
+		{"full disk", reasonDiskFull, reasonDiskFull, &os.PathError{Op: "write", Err: syscall.ENOSPC}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d, f := newCycleTest(t)
+			f.offer("a", 1, "one")
+			f.offer("b", 1, "two")
+			f.fetch = func(e Entry) error {
+				if e.Path == "a" {
+					return tt.err
+				}
+				return nil
+			}
+			d.wantCycle("partial", tt.first)
+			d.wantFiles(map[string]string{"b": "two"})
+			if tt.reason == "" {
+				f.wantReceipts("b r1 saved")
+			} else {
+				f.wantReceipts("a r1 blocked "+tt.reason, "b r1 saved")
+			}
+			// The same reason is not reported twice.
+			d.wantCycle("partial", tt.first)
+			f.wantReceipts()
+
+			f.fetch = nil
+			d.wantCycle("complete", "none")
+			f.wantReceipts("a r1 saved")
+		})
 	}
-	d.wantCycle("partial", "transfer")
-	d.wantFiles(map[string]string{"b": "two"})
-	f.fetch = nil
-	d.wantCycle("complete", "none")
-	d.wantFiles(map[string]string{"a": "one", "b": "two"})
 }
 
 func TestCycleRestartsAtFirstPage(t *testing.T) {
@@ -135,11 +218,70 @@ func TestCycleRestartsAtFirstPage(t *testing.T) {
 	}
 }
 
+func TestLostReceiptIsSentAgainAfterRestart(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("a", 1, "one")
+	f.offer("b", 1, "two")
+	f.confirm = func(r Receipt) error {
+		if r.Path == "a" {
+			return io.ErrUnexpectedEOF
+		}
+		return nil
+	}
+	d.wantCycle("partial", "receipt")
+	f.wantReceipts("b r1 saved")
+	d.reopen()
+	f.confirm = nil
+	d.wantCycle("complete", "none")
+	f.wantReceipts("a r1 saved")
+	d.wantCycle("complete", "none")
+	f.wantReceipts()
+}
+
+func TestResendStopsWhenSourceIsAway(t *testing.T) {
+	d, f := newCycleTest(t)
+	for _, name := range []string{"a", "b", "c"} {
+		f.offer(name, 1, name)
+	}
+	calls := 0
+	away := false
+	f.confirm = func(Receipt) error { calls++; return syscall.ECONNREFUSED }
+	f.list = func(int) error {
+		if away {
+			return syscall.ECONNREFUSED
+		}
+		return nil
+	}
+	d.wantCycle("partial", "receipt")
+	calls, away = 0, true
+	d.wantCycle("unavailable", "network")
+	if calls != 1 {
+		t.Errorf("tried %d receipts against a source that is away, want 1", calls)
+	}
+}
+
+func TestUnknownReceiptDoesNotHoldBackOthers(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("a", 1, "one")
+	f.offer("b", 1, "two")
+	f.confirm = func(Receipt) error { return ErrUnknownRevision }
+	d.wantCycle("partial", "receipt")
+	f.confirm = func(r Receipt) error {
+		if r.Path == "a" {
+			return ErrUnknownRevision
+		}
+		return nil
+	}
+	d.wantCycle("partial", "receipt")
+	f.wantReceipts("b r1 saved")
+}
+
 func TestCycleNeverGoesBackwards(t *testing.T) {
 	d, f := newCycleTest(t)
 	f.offer("a", 3, "three")
 	f.offer("b", 1, "b")
 	d.wantCycle("complete", "none")
+	f.receipts = nil
 	for _, tt := range []struct {
 		revision int64
 		content  string
@@ -153,6 +295,7 @@ func TestCycleNeverGoesBackwards(t *testing.T) {
 			t.Errorf("a = %q, %v, want revision 3", got, err)
 		}
 	}
+	f.wantReceipts("b r2 saved", "b r3 saved")
 }
 
 func TestCycleStopsForAnotherSource(t *testing.T) {
@@ -195,6 +338,39 @@ func TestCycleStopsWithoutItsFolder(t *testing.T) {
 	d.wantFiles(map[string]string{})
 	if len(f.lists) != 0 {
 		t.Error("asked the source although the folder is not the bound one")
+	}
+}
+
+func TestCancellationInterruptsCycle(t *testing.T) {
+	for _, during := range []string{"page", "download", "save", "receipt"} {
+		t.Run(during, func(t *testing.T) {
+			d, f := newCycleTest(t)
+			f.offer("a", 1, "one")
+			f.offer("b", 1, "two")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			stop := func() error { cancel(); return ctx.Err() }
+			switch during {
+			case "page":
+				f.list = func(int) error { return stop() }
+			case "download":
+				f.fetch = func(Entry) error { return stop() }
+			case "save":
+				d.at("pending", func() { cancel() })
+			case "receipt":
+				f.confirm = func(Receipt) error { return stop() }
+			}
+			if s := d.cycle(ctx); s.outcome != "interrupted" || s.first != "canceled" {
+				t.Errorf("cycle = %+v, want interrupted", s)
+			}
+			// What was already being saved ends with its outcome recorded.
+			if row := d.row("a"); (during == "save" || during == "receipt") && (row.Outcome != OutcomeSaved || !row.ReceiptPending) {
+				t.Errorf("row = %+v, want a saved file with a pending receipt", row)
+			}
+			f.list, f.fetch, f.confirm = nil, nil, nil
+			d.wantCycle("complete", "none")
+			d.wantFiles(map[string]string{"a": "one", "b": "two"})
+		})
 	}
 }
 
