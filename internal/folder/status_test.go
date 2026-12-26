@@ -264,3 +264,12 @@ func wantStableStatus(t *testing.T, status func(context.Context, string) (Status
 		}
 	}
 }
+
+func TestDestStatusReadsOneMoment(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("a", 1, "one")
+	d.wantCycle("complete", "none")
+	e := Entry{Path: "a", Revision: 1, ObjectID: idOf("one"), Size: 3}
+	results := []result{{OutcomeSaved, ""}, {OutcomeConflict, ""}}
+	wantStableStatus(t, d.Status, func(i int) error { return d.commit(t.Context(), e, results[i%2]) })
+}

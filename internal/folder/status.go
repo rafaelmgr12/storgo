@@ -155,13 +155,20 @@ func (d *Dest) Status(ctx context.Context, after string) (Status, error) {
 	last, completed := d.last, d.completed
 	d.mu.Unlock()
 	st := newStatus(RoleDest, last.outcome, last.first, completed)
-	b, err := d.state.queries.GetBinding(ctx)
+	// Read everything at one moment, as on the source.
+	tx, err := d.state.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Status{}, err
+	}
+	defer tx.Rollback()
+	q := d.state.queries.WithTx(tx)
+	b, err := q.GetBinding(ctx)
 	if err != nil {
 		return Status{}, err
 	}
 	st.FolderID, st.SeenFolderID = b.FolderID, b.SeenFolderID
 
-	states, err := d.state.queries.CountDestStates(ctx)
+	states, err := q.CountDestStates(ctx)
 	if err != nil {
 		return Status{}, err
 	}
@@ -177,7 +184,7 @@ func (d *Dest) Status(ctx context.Context, after string) (Status, error) {
 	if pending > 0 {
 		st.AllSaved = false
 	}
-	rows, err := d.state.queries.ListDestStatus(ctx, folderdb.ListDestStatusParams{After: after, PageSize: PageSize + 1})
+	rows, err := q.ListDestStatus(ctx, folderdb.ListDestStatusParams{After: after, PageSize: PageSize + 1})
 	if err != nil {
 		return Status{}, err
 	}
