@@ -14,13 +14,20 @@ const (
 	stateNotSynced = "not_synced"
 )
 
-// ErrInvalidCursor means that a status cursor is not a valid path.
-var ErrInvalidCursor = errors.New("invalid cursor")
+var (
+	// ErrInvalidCursor means that a status cursor is not a valid path.
+	ErrInvalidCursor = errors.New("invalid cursor")
+	// ErrFolderNotSeen means that the source did not offer the folder ID that
+	// the operator wants to accept.
+	ErrFolderNotSeen = errors.New("folder ID not offered by the source")
+)
 
 // Status summarizes one role and lists one page of files in path order.
 type Status struct {
 	Role     string `json:"role"`
 	FolderID string `json:"folder_id"`
+	// SeenFolderID is the new ID that waits for the operator of B.
+	SeenFolderID string `json:"seen_folder_id,omitempty"`
 	// ScannedAt is when the last finished scan or cycle started. A later edit
 	// is not covered.
 	ScannedAt *time.Time       `json:"scanned_at"`
@@ -34,12 +41,13 @@ type Status struct {
 // FileStatus describes the current revision of one file. SavedRevision and
 // SavedAt describe the last one with a final outcome, which can be older.
 type FileStatus struct {
-	Path          string     `json:"path"`
-	Revision      int64      `json:"revision"`
-	State         string     `json:"state"`
-	Reason        string     `json:"reason"`
-	SavedRevision int64      `json:"saved_revision"`
-	SavedAt       *time.Time `json:"saved_at"`
+	Path           string     `json:"path"`
+	Revision       int64      `json:"revision"`
+	State          string     `json:"state"`
+	Reason         string     `json:"reason"`
+	SavedRevision  int64      `json:"saved_revision"`
+	SavedAt        *time.Time `json:"saved_at"`
+	ReceiptPending bool       `json:"receipt_pending,omitempty"`
 }
 
 func newStatus(role, outcome, first string, completed time.Time) Status {
@@ -128,4 +136,81 @@ func (s *Source) Status(ctx context.Context, after string) (Status, error) {
 		st.add(f)
 	}
 	return st, nil
+}
+
+// Status reports the local outcomes and the receipts that A has not accepted.
+func (d *Dest) Status(ctx context.Context, after string) (Status, error) {
+	if err := checkCursor(after); err != nil {
+		return Status{}, err
+	}
+	d.mu.Lock()
+	last, completed := d.last, d.completed
+	d.mu.Unlock()
+	st := newStatus(RoleDest, last.outcome, last.first, completed)
+	b, err := d.state.queries.GetBinding(ctx)
+	if err != nil {
+		return Status{}, err
+	}
+	st.FolderID, st.SeenFolderID = b.FolderID, b.SeenFolderID
+
+	states, err := d.state.queries.CountDestStates(ctx)
+	if err != nil {
+		return Status{}, err
+	}
+	var pending int64
+	for _, row := range states {
+		st.Counts[row.State] = row.Files
+		pending += row.Pending
+		if row.Files > 0 && !final(row.State) {
+			st.AllSaved = false
+		}
+	}
+	st.Counts["pending_receipts"] = pending
+	if pending > 0 {
+		st.AllSaved = false
+	}
+	rows, err := d.state.queries.ListDestStatus(ctx, folderdb.ListDestStatusParams{After: after, PageSize: PageSize + 1})
+	if err != nil {
+		return Status{}, err
+	}
+	for _, row := range rows {
+		f := FileStatus{Path: row.Path, Revision: row.Revision, State: row.Outcome, Reason: row.Reason, ReceiptPending: row.ReceiptPending}
+		if final(row.Outcome) {
+			f.SavedRevision = row.Revision
+		}
+		if row.Outcome == "" {
+			f.State = stateWaiting
+		}
+		st.add(f)
+	}
+	return st, nil
+}
+
+// Accept binds B to the new folder ID that the source last offered. Every file
+// is then handled again. B remembers what it delivered, so local edits still
+// become conflicts. Accepting the bound ID again changes nothing.
+func (d *Dest) Accept(ctx context.Context, id string) error {
+	tx, err := d.state.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := d.state.queries.WithTx(tx)
+	b, err := q.GetBinding(ctx)
+	if err != nil {
+		return err
+	}
+	switch {
+	case id != "" && id == b.FolderID && b.SeenFolderID == "":
+		return nil
+	case id == "" || id != b.SeenFolderID:
+		return ErrFolderNotSeen
+	}
+	if err := q.SetFolderIDs(ctx, folderdb.SetFolderIDsParams{FolderID: id}); err != nil {
+		return err
+	}
+	if err := q.ResetDestFiles(ctx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
