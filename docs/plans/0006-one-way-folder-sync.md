@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted in [#122](https://github.com/rafaelmgr12/storgo/pull/122). Step 1 is complete. |
+| Status | Accepted in [#122](https://github.com/rafaelmgr12/storgo/pull/122). Steps 1 to 11 are complete. Step 12 needs participants. |
 | Decision | [RFC 0006](../rfcs/0006-one-way-folder-sync.md) |
 | Contracts | [Tech Spec 0006](../tech-specs/0006-one-way-folder-sync.md) |
 | Starting point | [2617419](https://github.com/rafaelmgr12/storgo/tree/2617419) |
@@ -66,9 +66,9 @@ check from [section 3](../tech-specs/0006-one-way-folder-sync.md#3-folder-bindin
 and [section 4](../tech-specs/0006-one-way-folder-sync.md#4-scanning-on-a).
 Add `internal/folder` to the package table in [AGENTS.md](../../AGENTS.md).
 
-- [ ] Reopen the database, reject the other role, a newer schema and an
+- [x] Reopen the database, reject the other role, a newer schema and an
   unreadable file. Never replace an existing database.
-- [ ] Remove or change `.storgo/id` and expect an error. Move the folder and
+- [x] Remove or change `.storgo/id` and expect an error. Move the folder and
   expect success. Delete `folder.db` and expect the same root ID with a new
   folder ID.
 - [x] Fuzz the path check. An accepted path must stay local according to
@@ -76,64 +76,64 @@ Add `internal/folder` to the package table in [AGENTS.md](../../AGENTS.md).
 
 ### 4. Scan on A
 
-- [ ] Record X, Y and X again as revisions 1, 2 and 3. Touching a file adds no
+- [x] Record X, Y and X again as revisions 1, 2 and 3. Touching a file adds no
   revision. A startup scan finds an edit that kept the size and time.
-- [ ] Change a file between observations and during the copy. Test 64 MiB, one
+- [x] Change a file between observations and during the copy. Test 64 MiB, one
   byte more, an unreadable file, symlinks, special files and ignored names.
-- [ ] Delete and restore a file. Make one directory unreadable and check that
+- [x] Delete and restore a file. Make one directory unreadable and check that
   its files stay listed.
-- [ ] Inject the clock and the wait. Do not sleep in tests.
+- [x] Inject the clock and the wait. Do not sleep in tests.
 
 ### 5. Peer messages
 
 Add both requests to the [dispatcher](../../internal/node/peer/transfer.go) and
 connect them to the state from steps 3 and 4.
 
-- [ ] Run 0, 1, 255, 256, 257 and 513 entries. Encode a full page of
+- [x] Run 0, 1, 255, 256, 257 and 513 entries. Encode a full page of
   1,024-byte paths made of `<`, quotes and U+2028 below 1 MiB.
-- [ ] Reject duplicate keys at both levels, missing or unknown fields,
+- [x] Reject duplicate keys at both levels, missing or unknown fields,
   unordered paths, invalid cursors and hostile paths.
-- [ ] Reject a receipt with a wrong node, folder, revision or object. Repeat a
+- [x] Reject a receipt with a wrong node, folder, revision or object. Repeat a
   valid one. `blocked` must not replace `saved`.
-- [ ] Old messages keep their exact bytes.
+- [x] Old messages keep their exact bytes.
 
 ### 6. Save on B
 
-- [ ] Cover every row of the
+- [x] Cover every row of the
   [destination table](../tech-specs/0006-one-way-folder-sync.md#5-saving-on-b),
   including a file that appears before the link.
-- [ ] Edit the destination between the comparison and the swap through a test
+- [x] Edit the destination between the comparison and the swap through a test
   hook. Both versions remain and the outcome is `conflict`.
-- [ ] Replay a conflict and count the copies. Occupy the conflict name with
+- [x] Replay a conflict and count the copies. Occupy the conflict name with
   other bytes and expect `name_taken`.
-- [ ] Replace a parent directory with a symlink to an outside folder. Nothing
+- [x] Replace a parent directory with a symlink to an outside folder. Nothing
   is written there.
-- [ ] Map a full disk, missing permission and unsupported swap to their
+- [x] Map a full disk, missing permission and unsupported swap to their
   reasons. Stored objects do not change when the user edits a delivered file.
 
 ### 7. Crash recovery
 
-- [ ] Kill a child process after each of these points: staging, the
+- [x] Kill a child process after each of these points: staging, the
   `dest_pending` commit, the link or swap, the outcome commit and the removal
   of the staged file. Reopen and expect one correct file and no lost edit.
-- [ ] Repeat the kill after a swap that removed a local edit. The edit is saved
+- [x] Repeat the kill after a swap that removed a local edit. The edit is saved
   under the local name before its staged name disappears.
-- [ ] Repeat the kill after a link, then edit the destination. Recovery makes no
+- [x] Repeat the kill after a link, then edit the destination. Recovery makes no
   extra copy.
-- [ ] Block the local name and expect the role to stop with the edit in staging.
+- [x] Block the local name and expect the role to stop with the edit in staging.
 
 ### 8. Cycle on B
 
 Connect paging, download, saving and receipts through an adapter in
 [pull](../../internal/node/pull/adapter.go). Use fake sources and waits.
 
-- [ ] Fail one file and check that later files arrive. Fail page two and check
+- [x] Fail one file and check that later files arrive. Fail page two and check
   that the next cycle starts at page one.
-- [ ] Lose a receipt or its answer. B resends after a restart and the outcome
+- [x] Lose a receipt or its answer. B resends after a restart and the outcome
   does not change.
-- [ ] Offer an older revision, the same revision with another object, a changed
+- [x] Offer an older revision, the same revision with another object, a changed
   node ID and a changed folder ID. No file changes.
-- [ ] Cancel during a page, a download, a save and the wait. Nothing keeps
+- [x] Cancel during a page, a download, a save and the wait. Nothing keeps
   running under the race detector.
 
 ### 9. Settings and node wiring
@@ -142,34 +142,34 @@ Add the five settings and start the configured role from the
 [node](../../internal/node/node.go). Update `config.yaml.example` and the
 [configuration guide](../v0.3.md#configuration).
 
-- [ ] Reject every invalid combination from the
+- [x] Reject every invalid combination from the
   [operator contract](../tech-specs/0006-one-way-folder-sync.md#1-operator-contract).
-- [ ] Release resources after each partial startup failure. Close during a scan
+- [x] Release resources after each partial startup failure. Close during a scan
   and a transfer before closing the database.
-- [ ] With both roles off, create no `folder.db`, `.storgo` or new goroutine.
-- [ ] Capture the logs and check that no path, ID or address appears.
+- [x] With both roles off, create no `folder.db`, `.storgo` or new goroutine.
+- [x] Capture the logs and check that no path, ID or address appears.
 
 ### 10. Status and folder ID confirmation
 
-- [ ] Cover each state, paging, both roles and 404 without a role.
-- [ ] `all_saved` stays false before the first scan, after a failed scan and
+- [x] Cover each state, paging, both roles and 404 without a role.
+- [x] `all_saved` stays false before the first scan, after a failed scan and
   with a file that is `waiting`, `blocked` or `not_synced`.
-- [ ] `sync-accept` rejects an ID that B has not seen. After it succeeds,
+- [x] `sync-accept` rejects an ID that B has not seen. After it succeeds,
   local edits still become conflicts.
-- [ ] Route labels and request logs contain no ID or path.
+- [x] Route labels and request logs contain no ID or path.
 
 ### 11. End-to-end evidence and guide
 
-- [ ] Add a binary test and `make docker-e2e-folder` for the outage with a real
+- [x] Add a binary test and `make docker-e2e-folder` for the outage with a real
   PDF, a conflict and a failed folder write.
-- [ ] Link a passing test to each
+- [x] Link a passing test to each
   [RFC scenario](../rfcs/0006-one-way-folder-sync.md#acceptance-criteria) in a
   verification record.
-- [ ] Run old and new binaries against each other in both roles. Extend the
+- [x] Run old and new binaries against each other in both roles. Extend the
   existing [compatibility tests](../../cmd/storgod/compatibility_test.go).
-- [ ] Measure an unchanged scan and cycle at 256 and 4,096 files, and the disk
+- [x] Measure an unchanged scan and cycle at 256 and 4,096 files, and the disk
   used after 50 edits of a 10 MB file.
-- [ ] Publish a two-terminal guide with setup, status, conflicts, backup,
+- [x] Publish a two-terminal guide with setup, status, conflicts, backup,
   recovery and removal.
 
 ### 12. Five-person trial
