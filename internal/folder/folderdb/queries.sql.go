@@ -115,6 +115,31 @@ func (q *Queries) GetDestFile(ctx context.Context, path string) (DestFile, error
 	return i, err
 }
 
+const getPending = `-- name: GetPending :one
+SELECT path, revision, object_id, previous_id, staged_name FROM dest_pending WHERE id = 1
+`
+
+type GetPendingRow struct {
+	Path       string
+	Revision   int64
+	ObjectID   string
+	PreviousID string
+	StagedName string
+}
+
+func (q *Queries) GetPending(ctx context.Context) (GetPendingRow, error) {
+	row := q.db.QueryRowContext(ctx, getPending)
+	var i GetPendingRow
+	err := row.Scan(
+		&i.Path,
+		&i.Revision,
+		&i.ObjectID,
+		&i.PreviousID,
+		&i.StagedName,
+	)
+	return i, err
+}
+
 const getSourceFile = `-- name: GetSourceFile :one
 SELECT path, revision, object_id, size, mtime_ns, listed, problem FROM source_files WHERE path = ?
 `
