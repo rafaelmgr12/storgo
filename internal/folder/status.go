@@ -86,7 +86,15 @@ func (s *Source) Status(ctx context.Context, after string) (Status, error) {
 	last, completed := s.last, s.completed
 	s.mu.Unlock()
 	st := newStatus(RoleSource, last.outcome, last.first, completed)
-	b, err := s.state.queries.GetBinding(ctx)
+	// Read the counts and the files at one moment. A receipt that arrives in
+	// between would make them disagree.
+	tx, err := s.state.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Status{}, err
+	}
+	defer tx.Rollback()
+	q := s.state.queries.WithTx(tx)
+	b, err := q.GetBinding(ctx)
 	if err != nil {
 		return Status{}, err
 	}
@@ -99,7 +107,7 @@ func (s *Source) Status(ctx context.Context, after string) (Status, error) {
 		st.Counts[name] = int64(n)
 	}
 
-	states, err := s.state.queries.CountSourceStates(ctx)
+	states, err := q.CountSourceStates(ctx)
 	if err != nil {
 		return Status{}, err
 	}
@@ -109,7 +117,7 @@ func (s *Source) Status(ctx context.Context, after string) (Status, error) {
 			st.AllSaved = false
 		}
 	}
-	rows, err := s.state.queries.ListSourceStatus(ctx, folderdb.ListSourceStatusParams{After: after, PageSize: PageSize + 1})
+	rows, err := q.ListSourceStatus(ctx, folderdb.ListSourceStatusParams{After: after, PageSize: PageSize + 1})
 	if err != nil {
 		return Status{}, err
 	}
