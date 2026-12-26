@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted in [#122](https://github.com/rafaelmgr12/storgo/pull/122). Step 1 is complete. |
 | Decision | [RFC 0006](../rfcs/0006-one-way-folder-sync.md) |
 | Contracts | [Tech Spec 0006](../tech-specs/0006-one-way-folder-sync.md) |
 | Starting point | [2617419](https://github.com/rafaelmgr12/storgo/tree/2617419) |
@@ -39,11 +39,11 @@ Add the swap for Linux and macOS in `internal/folder`, with
 `golang.org/x/sys` as a direct dependency. This is the only code to merge
 before the specification is accepted.
 
-- [ ] Swap two files in different directories opened through `os.Root`. Check
+- [x] Swap two files in different directories opened through `os.Root`. Check
   both contents, a missing destination and a destination that is a directory.
-- [ ] Keep the old file open, swap it, link it under a second name and write
+- [x] Keep the old file open, swap it, link it under a second name and write
   through the open handle. The late write must appear under the second name.
-- [ ] Return a distinct error when the filesystem does not support the swap.
+- [x] Return a distinct error when the filesystem does not support the swap.
 
 **Gate.** Both CI systems pass without skips. Record the macOS run in the
 specification. If macOS fails, return to the RFC alternative that sets the old
