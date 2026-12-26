@@ -1,21 +1,17 @@
-package catalog
+package sqlitedb
 
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
 )
 
-//go:embed migrations/*.sql
-var migrations embed.FS
-
-// migrate applies pending files and advances user_version in one transaction.
-// Version 1 is also the schema used by the original catalog implementation.
-func migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
+// Migrate applies the pending migrations/*.sql files and advances user_version
+// in one transaction. It rejects gaps, schema drift and newer versions.
+func Migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 	paths, err := fs.Glob(files, "migrations/*.sql")
 	if err != nil {
 		return err
@@ -31,7 +27,7 @@ func migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 		return err
 	}
 	if len(paths) == 0 || version < 0 || version > len(paths) {
-		return fmt.Errorf("unsupported catalog schema (version %d)", version)
+		return fmt.Errorf("unsupported schema (version %d)", version)
 	}
 
 	// Replay against an empty database to detect schema drift both before
@@ -88,7 +84,7 @@ func checkSchema(ctx context.Context, tx *sql.Tx, reference *sql.DB) error {
 		return err
 	}
 	if got != want {
-		return errors.New("unexpected catalog schema")
+		return errors.New("unexpected schema")
 	}
 	return nil
 }
