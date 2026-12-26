@@ -26,6 +26,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | `internal/replication` | Scan scheduling through `Source` and `Local` |
 | `internal/catalog` | Shared selections, SQL and migrations |
 | `internal/sqlitedb` | Opening and migrating private SQLite files |
+| `internal/folder` | One-way folder sync: state, scanning, saving and recovery |
 | `internal/config` | Settings of `storgod` from `config.yaml` and the environment |
 | `internal/store` | Object integrity and publication on disk |
 | `internal/peerconn` | TCP connection lifetimes, deadlines and limits |
@@ -48,8 +49,8 @@ experiment, which was removed. Do not extend them or reuse them in `storgod`.
 - Do not log object IDs, query strings or peer addresses in HTTP request logs.
 - Keep the wire protocol compatible with older nodes unless an accepted RFC
   says otherwise.
-- Never edit `internal/catalog/catalogdb` by hand or change an existing
-  migration.
+- Never edit `internal/catalog/catalogdb` or `internal/folder/folderdb` by hand
+  or change an existing migration.
 
 ## Working here
 
