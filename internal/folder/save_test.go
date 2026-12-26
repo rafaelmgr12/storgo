@@ -112,18 +112,35 @@ func (d *destTest) wantFiles(want map[string]string) {
 	}
 }
 
-func TestSaveCreatesFileOnce(t *testing.T) {
+// at runs fn once, the first time that a save reaches point.
+func (d *destTest) at(point string, fn func()) {
+	d.step = func(p string) {
+		if p == point && fn != nil {
+			run := fn
+			fn = nil
+			run()
+		}
+	}
+}
+
+func TestSaveCreatesAndUpdatesFile(t *testing.T) {
 	d := newDestTest(t)
-	e := d.entry("docs/deep/a.txt", 1, "one")
-	d.want(e, OutcomeSaved, "")
+	d.want(d.entry("docs/deep/a.txt", 1, "one"), OutcomeSaved, "")
 	d.wantFiles(map[string]string{"docs/deep/a.txt": "one"})
 	if info, err := os.Stat(d.path("docs/deep/a.txt")); err != nil || info.Mode().Perm() != 0600 {
 		t.Errorf("new file = %v, %v, want mode 0600", info, err)
 	}
-	d.want(d.entry("docs/deep/a.txt", 2, "two"), OutcomeBlocked, reasonNameTaken)
-	d.wantFiles(map[string]string{"docs/deep/a.txt": "one"})
+	if err := os.Chmod(d.path("docs/deep/a.txt"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	e := d.entry("docs/deep/a.txt", 2, "two")
+	d.want(e, OutcomeSaved, "")
+	d.wantFiles(map[string]string{"docs/deep/a.txt": "two"})
+	if info, err := os.Stat(d.path("docs/deep/a.txt")); err != nil || info.Mode().Perm() != 0640 {
+		t.Errorf("replaced file = %v, %v, want the old mode 0640", info, err)
+	}
 	if row := d.row(e.Path); row.DeliveredID != e.ObjectID || row.Revision != 2 || !row.ReceiptPending {
-		t.Errorf("row = %+v, want revision 2 blocked after revision 1 with a pending receipt", row)
+		t.Errorf("row = %+v, want revision 2 delivered with a pending receipt", row)
 	}
 }
 
@@ -142,6 +159,95 @@ func TestDeliveredFileIsNotLinkedToTheObject(t *testing.T) {
 	if err := d.objects.Verify(e.ObjectID); err != nil {
 		t.Errorf("editing the delivered file changed the object: %v", err)
 	}
+}
+
+func TestSaveKeepsBothVersionsOnce(t *testing.T) {
+	d := newDestTest(t)
+	d.want(d.entry("report.pdf", 1, "one"), OutcomeSaved, "")
+	d.write("report.pdf", "local")
+	for range 2 {
+		d.want(d.entry("report.pdf", 2, "two"), OutcomeConflict, "")
+		d.wantFiles(map[string]string{"report.pdf": "local", "report.storgo-conflict-r2.pdf": "two"})
+		d.reopen()
+	}
+
+	// The user picks A's version. Later revisions replace it normally.
+	if err := os.Rename(d.path("report.storgo-conflict-r2.pdf"), d.path("report.pdf")); err != nil {
+		t.Fatal(err)
+	}
+	d.want(d.entry("report.pdf", 3, "three"), OutcomeSaved, "")
+	d.wantFiles(map[string]string{"report.pdf": "three"})
+}
+
+func TestSaveNeverReplacesOccupiedConflictName(t *testing.T) {
+	d := newDestTest(t)
+	d.write("a.txt", "local")
+	d.write("a.storgo-conflict-r1.txt", "mine")
+	d.want(d.entry("a.txt", 1, "remote"), OutcomeBlocked, reasonNameTaken)
+	d.wantFiles(map[string]string{"a.txt": "local", "a.storgo-conflict-r1.txt": "mine"})
+	if row := d.row("a.txt"); row.DeliveredID != "" {
+		t.Errorf("a blocked file counts as delivered: %+v", row)
+	}
+}
+
+func TestSaveKeepsEditMadeBeforeTheSwap(t *testing.T) {
+	d := newDestTest(t)
+	d.want(d.entry("report.pdf", 1, "one"), OutcomeSaved, "")
+	d.at("compared", func() { d.write("report.pdf", "late edit") })
+	d.want(d.entry("report.pdf", 2, "two"), OutcomeConflict, "")
+	d.wantFiles(map[string]string{
+		"report.pdf": "two", "report.storgo-local-r2-" + idOf("late edit")[:8] + ".pdf": "late edit",
+	})
+	d.step = func(string) {}
+	d.want(d.entry("report.pdf", 3, "three"), OutcomeSaved, "")
+}
+
+func TestSaveComparesAgainWhenTheNameChanges(t *testing.T) {
+	t.Run("file appears before the link", func(t *testing.T) {
+		d := newDestTest(t)
+		d.at("compared", func() { d.write("a", "local") })
+		d.want(d.entry("a", 1, "one"), OutcomeConflict, "")
+		d.wantFiles(map[string]string{"a": "local", "a.storgo-conflict-r1": "one"})
+	})
+	t.Run("file disappears before the swap", func(t *testing.T) {
+		d := newDestTest(t)
+		d.want(d.entry("a", 1, "one"), OutcomeSaved, "")
+		d.at("compared", func() { os.Remove(d.path("a")) })
+		d.want(d.entry("a", 2, "two"), OutcomeSaved, "")
+		d.wantFiles(map[string]string{"a": "two"})
+	})
+	t.Run("directory appears before the swap", func(t *testing.T) {
+		d := newDestTest(t)
+		d.want(d.entry("a", 1, "one"), OutcomeSaved, "")
+		d.at("compared", func() {
+			os.Remove(d.path("a"))
+			os.Mkdir(d.path("a"), 0700)
+			d.write("a/inside", "kept")
+		})
+		d.want(d.entry("a", 2, "two"), OutcomeBlocked, reasonPath)
+		d.wantFiles(map[string]string{"a/inside": "kept"})
+	})
+	t.Run("name keeps changing", func(t *testing.T) {
+		d := newDestTest(t)
+		d.want(d.entry("a", 1, "one"), OutcomeSaved, "")
+		exists, compares := true, 0
+		d.step = func(point string) {
+			if point != "compared" {
+				return
+			}
+			compares++
+			if exists {
+				os.Remove(d.path("a"))
+			} else {
+				d.write("a", "one")
+			}
+			exists = !exists
+		}
+		d.want(d.entry("a", 2, "two"), OutcomeBlocked, reasonBusy)
+		if compares != maxCompares {
+			t.Errorf("compared %d times, want %d", compares, maxCompares)
+		}
+	})
 }
 
 func TestSaveBlocksUnsafeDestination(t *testing.T) {
@@ -171,6 +277,25 @@ func TestSaveBlocksUnsafeDestination(t *testing.T) {
 	}
 }
 
+func TestSaveBlocksReplacedParentAfterDelivery(t *testing.T) {
+	d := newDestTest(t)
+	outside := t.TempDir()
+	d.want(d.entry("docs/a", 1, "one"), OutcomeSaved, "")
+	if err := os.WriteFile(filepath.Join(outside, "a"), []byte("one"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.at("compared", func() {
+		os.RemoveAll(d.path("docs"))
+		os.Symlink(outside, d.path("docs"))
+	})
+	if r, err := d.deliver(d.entry("docs/a", 2, "two")); err != nil || r.outcome != OutcomeBlocked {
+		t.Errorf("saving through a new symlink = %+v, %v, want blocked", r, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(outside, "a")); err != nil || string(got) != "one" {
+		t.Errorf("outside file = %q, %v, want it unchanged", got, err)
+	}
+}
+
 func TestSaveBlocksDamagedObject(t *testing.T) {
 	d := newDestTest(t)
 	e := d.entry("a", 1, "one")
@@ -193,6 +318,26 @@ func TestSaveBlocksDamagedObject(t *testing.T) {
 			d.wantFiles(map[string]string{})
 		})
 	}
+}
+
+func TestSaveReportsReadOnlyFolderUntilItIsWritable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not limit root")
+	}
+	d := newDestTest(t)
+	d.want(d.entry("docs/a", 1, "one"), OutcomeSaved, "")
+	if err := os.Chmod(d.path("docs"), 0500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(d.path("docs"), 0700) })
+	e := d.entry("docs/a", 2, "two")
+	d.want(e, OutcomeBlocked, reasonPermission)
+	d.wantFiles(map[string]string{"docs/a": "one"})
+	if err := os.Chmod(d.path("docs"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	d.want(e, OutcomeSaved, "")
+	d.wantFiles(map[string]string{"docs/a": "two"})
 }
 
 func TestReceiptIsPendingOnlyWhenTheResultChanges(t *testing.T) {
@@ -241,6 +386,23 @@ func TestReasonOf(t *testing.T) {
 		}
 		if r := (Receipt{FolderID: newID(), Path: "a", Revision: 1, ObjectID: newID(), Outcome: OutcomeBlocked, Reason: tt.want}); !r.valid() {
 			t.Errorf("the source rejects reason %q", tt.want)
+		}
+	}
+}
+
+func TestBesidePath(t *testing.T) {
+	long := strings.Repeat("n", 250) + ".pdf"
+	for _, tt := range []struct{ path, want string }{
+		{"report.pdf", "report-M.pdf"},
+		{"docs/v1.2/report", "docs/v1.2/report-M"},
+		{"docs/archive.tar.gz", "docs/archive.tar-M.gz"},
+		{".env", ".env-M"},
+		{".env.local", ".env-M.local"},
+		{long, ""},
+	} {
+		got, err := besidePath(tt.path, "-M")
+		if got != tt.want || (err != nil) != (tt.want == "") {
+			t.Errorf("besidePath(%q) = %q, %v, want %q", tt.path, got, err, tt.want)
 		}
 	}
 }

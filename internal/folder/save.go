@@ -27,6 +27,9 @@ var (
 	errNameTaken = errors.New("name already in use")
 	errBusy      = errors.New("destination keeps changing")
 	errLongName  = errors.New("name too long")
+	// errStagedEdit means that staging holds the only copy of a local edit.
+	// Nothing may remove it, so the role stops until an operator intervenes.
+	errStagedEdit = errors.New("local edit left in staging")
 )
 
 func reasonOf(err error) string {
@@ -89,7 +92,10 @@ func (d *Dest) save(ctx context.Context, root *os.Root, e Entry, delivered strin
 	}
 	d.step("pending")
 
-	r := d.place(root, e, staged)
+	r, err := d.place(root, e, delivered, staged)
+	if err != nil {
+		return result{}, err
+	}
 	return r, d.settle(ctx, root, e, r, staged)
 }
 
@@ -184,30 +190,30 @@ func (d *Dest) stage(ctx context.Context, root *os.Root, e Entry) (_ string, err
 	return staged, errors.Join(f.Sync(), f.Close())
 }
 
-// inspect returns the digest of a regular file. The digest is empty
+// inspect returns the digest and mode of a regular file. The digest is empty
 // for a file that is larger than any object.
-func inspect(root *os.Root, p string) (id string, err error) {
+func inspect(root *os.Root, p string) (id string, mode fs.FileMode, err error) {
 	dir, err := openDir(root, path.Dir(p))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	defer dir.Close()
 	f, info, err := openRegular(dir, path.Base(p))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	defer f.Close()
 	if info.Size() <= MaxFileSize {
 		id, err = digest(f)
 	}
-	return id, err
+	return id, info.Mode().Perm(), err
 }
 
-// place links the staged file to a free name. It accepts a destination that
-// already has the new content and never replaces any other one.
-func (d *Dest) place(root *os.Root, e Entry, staged string) result {
+// place compares the destination and applies the matching row of the table in
+// the specification. Its error always wraps errStagedEdit.
+func (d *Dest) place(root *os.Root, e Entry, delivered, staged string) (result, error) {
 	for range maxCompares {
-		id, err := inspect(root, e.Path)
+		id, mode, err := inspect(root, e.Path)
 		d.step("compared")
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -216,23 +222,29 @@ func (d *Dest) place(root *os.Root, e Entry, staged string) result {
 				continue
 			}
 			if err != nil {
-				return blocked(err)
+				return blocked(err), nil
 			}
 			d.step("changed")
-			return result{outcome: OutcomeSaved}
+			return result{outcome: OutcomeSaved}, nil
 		case err != nil:
-			return blocked(err)
+			return blocked(err), nil
 		case id == e.ObjectID:
 			// The user may have written these bytes without syncing them.
 			if err := syncFile(root, e.Path); err != nil {
-				return blocked(err)
+				return blocked(err), nil
 			}
-			return result{outcome: OutcomeSaved}
+			return result{outcome: OutcomeSaved}, nil
+		case id != "" && id == delivered:
+			r, retry, err := d.replace(root, e, delivered, staged, mode)
+			if retry {
+				continue
+			}
+			return r, err
 		default:
-			return blocked(errNameTaken)
+			return d.keepBoth(root, e, staged), nil
 		}
 	}
-	return blocked(errBusy)
+	return blocked(errBusy), nil
 }
 
 func syncFile(root *os.Root, p string) error {
@@ -241,4 +253,150 @@ func syncFile(root *os.Root, p string) error {
 		return err
 	}
 	return errors.Join(f.Sync(), f.Close())
+}
+
+// keepBoth leaves the destination alone and writes the new revision beside it.
+func (d *Dest) keepBoth(root *os.Root, e Entry, staged string) result {
+	p, err := conflictPath(e)
+	if err == nil {
+		err = root.Link(staged, p)
+	}
+	if errors.Is(err, fs.ErrExist) {
+		// A replay finds the copy that it made before.
+		if id, _, inspectErr := inspect(root, p); inspectErr != nil || id != e.ObjectID {
+			err = errNameTaken
+		} else {
+			err = syncFile(root, p)
+		}
+	}
+	if err != nil {
+		return blocked(err)
+	}
+	d.step("changed")
+	return result{outcome: OutcomeConflict}
+}
+
+// replace swaps the staged file with a destination that held the previous
+// delivery. A user can edit the file just before the swap, so check what came
+// out. retry means that the destination disappeared and nothing changed.
+func (d *Dest) replace(root *os.Root, e Entry, delivered, staged string, mode fs.FileMode) (r result, retry bool, err error) {
+	// Refuse the swap if a local edit could not be saved afterwards.
+	if _, err := localPath(e, e.ObjectID); err != nil {
+		return blocked(err), false, nil
+	}
+	if err := errors.Join(root.Chmod(staged, mode), syncFile(root, staged)); err != nil {
+		return blocked(err), false, nil
+	}
+	if err := swap(root, staged, e.Path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return result{}, true, nil
+		}
+		return blocked(err), false, nil
+	}
+	d.step("changed")
+
+	id, err := digestStaged(root, staged)
+	if errors.Is(err, errNotRegular) {
+		r, err := d.undo(root, e, staged)
+		return r, false, err
+	}
+	if err != nil {
+		return result{}, false, fmt.Errorf("%w: %w", errStagedEdit, err)
+	}
+	if id == delivered || id == e.ObjectID {
+		return result{outcome: OutcomeSaved}, false, nil
+	}
+	return result{outcome: OutcomeConflict}, false, d.keepEdit(root, e, staged, id)
+}
+
+// undo swaps back a directory or special file that took the destination name
+// just before the swap.
+func (d *Dest) undo(root *os.Root, e Entry, staged string) (result, error) {
+	if err := swap(root, staged, e.Path); err != nil {
+		return result{}, fmt.Errorf("%w: %w", errStagedEdit, err)
+	}
+	id, err := digestStaged(root, staged)
+	if err != nil {
+		return result{}, fmt.Errorf("%w: %w", errStagedEdit, err)
+	}
+	if id != e.ObjectID {
+		if err := d.keepEdit(root, e, staged, id); err != nil {
+			return result{}, err
+		}
+	}
+	return blocked(errNotRegular), nil
+}
+
+// digestStaged hashes a staged file of any size.
+func digestStaged(root *os.Root, staged string) (string, error) {
+	dir, err := openDir(root, stagingDir)
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
+	f, _, err := openRegular(dir, path.Base(staged))
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	return digest(f)
+}
+
+// keepEdit saves a local edit that a swap moved to staging. The hard link also
+// keeps later writes from a program that still has the file open.
+func (d *Dest) keepEdit(root *os.Root, e Entry, staged, id string) error {
+	p, err := localPath(e, id)
+	if err == nil {
+		err = root.Link(staged, p)
+	}
+	if errors.Is(err, fs.ErrExist) {
+		if same, inspectErr := sameContent(root, p, staged, id); inspectErr == nil && same {
+			err = nil
+		}
+	}
+	if err == nil {
+		err = errors.Join(syncFile(root, p), syncPath(root, path.Dir(p)))
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", errStagedEdit, err)
+	}
+	return nil
+}
+
+func sameContent(root *os.Root, p, staged, id string) (bool, error) {
+	if sameFile(root, p, staged) {
+		return true, nil
+	}
+	got, _, err := inspect(root, p)
+	return got == id, err
+}
+
+func sameFile(root *os.Root, a, b string) bool {
+	infoA, errA := root.Lstat(a)
+	infoB, errB := root.Lstat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+}
+
+// conflictPath names the copy of e that B writes beside a local edit.
+func conflictPath(e Entry) (string, error) {
+	return besidePath(e.Path, fmt.Sprintf("%sr%d", conflictMark, e.Revision))
+}
+
+// localPath names a local edit with digest id that a swap moved to staging.
+func localPath(e Entry, id string) (string, error) {
+	return besidePath(e.Path, fmt.Sprintf("%sr%d-%s", localMark, e.Revision, id[:8]))
+}
+
+// besidePath inserts mark before the extension of the last component of p.
+func besidePath(p, mark string) (string, error) {
+	dir, name := path.Split(p)
+	ext := path.Ext(name)
+	if ext == name {
+		ext = "" // A hidden file such as .env has no extension.
+	}
+	name = strings.TrimSuffix(name, ext) + mark + ext
+	if len(name) > maxNameBytes {
+		return "", errLongName
+	}
+	return dir + name, nil
 }
