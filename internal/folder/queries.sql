@@ -72,3 +72,30 @@ WHERE path = ? AND revision = ? AND object_id = ? AND outcome = ? AND reason = ?
 
 -- name: ResetDestFiles :exec
 UPDATE dest_files SET revision = 0, outcome = '', reason = '', receipt_pending = 0;
+
+-- name: CountSourceStates :many
+SELECT CAST(CASE WHEN f.problem <> '' THEN 'not_synced' WHEN r.outcome = '' THEN 'waiting'
+  ELSE r.outcome END AS TEXT) AS state, count(*) AS files
+FROM source_files f LEFT JOIN source_revisions r ON r.path = f.path AND r.revision = f.revision
+WHERE f.listed = 1 GROUP BY 1;
+
+-- name: ListSourceStatus :many
+SELECT f.path, f.revision, f.problem,
+  CAST(coalesce(r.outcome, '') AS TEXT) AS outcome, CAST(coalesce(r.reason, '') AS TEXT) AS reason,
+  CAST(coalesce(s.revision, 0) AS INTEGER) AS saved_revision,
+  CAST(coalesce(s.confirmed_at, 0) AS INTEGER) AS saved_at
+FROM source_files f
+LEFT JOIN source_revisions r ON r.path = f.path AND r.revision = f.revision
+LEFT JOIN source_revisions s ON s.path = f.path AND s.revision = (
+  SELECT max(m.revision) FROM source_revisions m
+  WHERE m.path = f.path AND m.outcome IN ('saved', 'conflict'))
+WHERE f.listed = 1 AND f.path > sqlc.arg(after)
+ORDER BY f.path LIMIT sqlc.arg(page_size);
+
+-- name: CountDestStates :many
+SELECT CAST(CASE WHEN outcome = '' THEN 'waiting' ELSE outcome END AS TEXT) AS state,
+  count(*) AS files, CAST(sum(receipt_pending) AS INTEGER) AS pending
+FROM dest_files GROUP BY 1;
+
+-- name: ListDestStatus :many
+SELECT * FROM dest_files WHERE path > sqlc.arg(after) ORDER BY path LIMIT sqlc.arg(page_size);
