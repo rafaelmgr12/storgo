@@ -4,7 +4,8 @@ System overview · [English](OVERVIEW.en.md) · [Português](OVERVIEW.md)
 
 For [automatic replication in Compose](docker.md#automatic-replication-with-rest-client),
 run `make up-replication` and open [replication.http](replication.http).
-Use `make docker-e2e-replication` to check recovery after an outage.
+Use `make docker-e2e-replication` to check recovery after an outage and
+`make docker-e2e-folder` to check [one-way folder sync](v0.6.md).
 
 Start with the [Docker Compose walkthrough](docker.md) to test two nodes
 with VS Code REST Client, curl or `make docker-e2e`. To run the nodes
@@ -19,15 +20,16 @@ for the command list.
 | [CLI and HTTP API](v0.3.md) | Configuration, routes and Docker Compose |
 | [Observability and reconciliation](v0.4-observability.md) | Logs, health, readiness, metrics and partial failures |
 | [Automatic replication](v0.5.md) | Two-node pilot, selection, recovery and [verification results](benchmarks/0003-pull-based-object-replication.md) |
+| [One-way folder sync](v0.6.md) | Setup, status, conflicts, backup and recovery, with [verification results](benchmarks/0004-one-way-folder-sync.md) |
 | [Development commands](commands.md) | Building, running, testing and benchmarking |
 
 ## Project planning
 
 - Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
-- [Current roadmap](ROADMAP.md) — v0.5 complete, v0.6 proposed
-- [RFC 0007 — Evaluate golang-migrate for SQLite upgrades](rfcs/0007-sqlite-migrations.md) — proposed
-- [Tech Spec 0007 — SQLite migration compatibility](tech-specs/0007-sqlite-migrations.md) — proposed
-- [Implementation Plan 0007 — Evaluate golang-migrate](plans/0007-sqlite-migrations.md) — proposed
+- [Current roadmap](ROADMAP.md) — v0.5 complete, v0.6 in trial
+- [RFC 0007 — Keep the shared SQLite migration runner](rfcs/0007-sqlite-migrations.md) — proposed
+- [Tech Spec 0007 — SQLite upgrades for catalog and folder state](tech-specs/0007-sqlite-migrations.md) — proposed
+- [Implementation Plan 0007 — Verify SQLite upgrades across both databases](plans/0007-sqlite-migrations.md) — proposed
 - [RFC 0006 — One-way folder sync](rfcs/0006-one-way-folder-sync.md) — accepted
 - [Tech Spec 0006 — One-way folder sync](tech-specs/0006-one-way-folder-sync.md) — accepted
 - [Implementation Plan 0006 — One-way folder sync](plans/0006-one-way-folder-sync.md) — accepted

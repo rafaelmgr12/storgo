@@ -7,7 +7,7 @@ COPY pkg ./pkg
 RUN CGO_ENABLED=0 go build -o /storgod ./cmd/storgod
 
 FROM alpine:3.22
-RUN adduser -D -u 10001 storgo && mkdir /data && chown storgo:storgo /data
+RUN adduser -D -u 10001 storgo && mkdir /data /sync && chown storgo:storgo /data /sync
 COPY --from=build /storgod /usr/local/bin/storgod
 # The working directory holds the config.yaml that storgod reads by default.
 WORKDIR /etc/storgo

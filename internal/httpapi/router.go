@@ -44,6 +44,7 @@ func newRouter(n *node.Node, m *metrics, middleware ...func(http.Handler) http.H
 	fixed(http.MethodGet, "/health", h.health)
 	fixed(http.MethodGet, "/ready", h.ready)
 	fixed(http.MethodPost, "/objects", h.put)
+	fixed(http.MethodGet, "/sync/status", h.syncStatus)
 	if m != nil {
 		fixed(http.MethodGet, "/metrics", func(w http.ResponseWriter, _ *http.Request) {
 			m.write(w)
@@ -52,8 +53,9 @@ func newRouter(n *node.Node, m *metrics, middleware ...func(http.Handler) http.H
 	}
 
 	// The wildcard passes the full suffix to ID validation, including
-	// empty and nested paths. Catalog visibility takes priority over 405.
+	// empty and nested paths. A role that is off takes priority over 405.
 	r.HandleFunc("/catalog/*", h.selection)
+	r.HandleFunc("/sync/source/*", h.syncAccept)
 	r.HandleFunc("/objects/*", withID(http.MethodGet, h.get))
 	r.HandleFunc("/replicate/*", withID(http.MethodPost, transfer(n.Replicate)))
 	r.HandleFunc("/fetch/*", withID(http.MethodPost, transfer(n.Fetch)))

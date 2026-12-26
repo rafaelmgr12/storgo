@@ -84,6 +84,21 @@ func (c *Client) SetShared(ctx context.Context, id string, shared bool, out io.W
 	return c.do(ctx, method, "/catalog/"+url.PathEscape(id), nil, out)
 }
 
+// SyncStatus writes one page of the folder sync status to out as JSON. The
+// page starts after the path in after, or at the first file if it is empty.
+func (c *Client) SyncStatus(ctx context.Context, after string, out io.Writer) error {
+	path := "/sync/status"
+	if after != "" {
+		path += "?after=" + url.QueryEscape(after)
+	}
+	return c.do(ctx, http.MethodGet, path, nil, out)
+}
+
+// AcceptFolder binds the destination node to the new folder ID of its source.
+func (c *Client) AcceptFolder(ctx context.Context, id string, out io.Writer) error {
+	return c.do(ctx, http.MethodPut, "/sync/source/"+url.PathEscape(id), nil, out)
+}
+
 // Replicate pushes id to peer and writes the JSON response to out.
 func (c *Client) Replicate(ctx context.Context, peer, id string, out io.Writer) error {
 	return c.transfer(ctx, "/replicate/", peer, id, out)

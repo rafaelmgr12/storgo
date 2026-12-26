@@ -1,96 +1,80 @@
-# Tech Spec 0007 — SQLite migration compatibility
+# Tech Spec 0007 — SQLite upgrades for catalog and folder state
 
 | Field | Value |
 | --- | --- |
 | Status | Proposed |
 | Decision | [RFC 0007](../rfcs/0007-sqlite-migrations.md) |
-| Baseline | [Storgo at 29913d8](https://github.com/rafaelmgr12/storgo/tree/29913d87c1d8b4883a94ca50360817bfaabccc0c) |
-| Candidate | [golang-migrate v4.20.1](https://github.com/golang-migrate/migrate/tree/v4.20.1), library mode |
+| Baseline | [Storgo at ff56765](https://github.com/rafaelmgr12/storgo/tree/ff56765ddab4f414ce8f7df97960f210470af850) |
 
-An operator must be able to reopen a catalog with the previous binary
-whenever both binaries support the stored schema. A runner change alone
-must leave the schema, selections and version unchanged.
+A node must open every enabled database successfully before serving peers
+or starting replication. Each file has a separate schema history. The same
+version number in two files says nothing about their compatibility.
 
-## 1. Ownership and boundaries
+## 1. Startup and ownership
 
-| Owner | Responsibility |
-| --- | --- |
-| Catalog | Own `catalog.db`, [its SQL](../../internal/catalog/migrations) and [sqlc configuration](../../sqlc.yaml). Refresh object availability only after migration succeeds. |
-| Folder sync | Own the [planned folder state](0006-one-way-folder-sync.md#3-folder-binding-and-stored-state), its SQL and its generated queries. Never open `folder.db` solely to migrate a disabled feature. |
-| Shared SQLite package | Own connection settings, migration validation, transaction and schema comparison. Use the boundary proposed by [#124](https://github.com/rafaelmgr12/storgo/pull/124) after extraction. |
-| Library | Read the supplied source and sequence forward steps through a private [database driver](https://github.com/golang-migrate/migrate/blob/v4.20.1/database/driver.go#L45-L80). |
+[Node startup](../../internal/node/node.go) validates the options, opens the
+publisher when enabled, then [opens the folder role](../../internal/node/folder.go).
+A puller alone needs neither database. Leave disabled databases untouched,
+including files left by a previous configuration.
 
-Run once per enabled database during exclusive startup, before serving
-requests or starting workers. Keep one pooled connection per file, owner-only
-permissions, DELETE journaling, FULL synchronization and the two-second busy
-timeout from the [catalog contract](0003-pull-based-object-replication.md#3-sqlite-catalog).
-A transaction covers one file. The two databases have independent versions
-and no cross-file commit guarantee.
+| Owner | File and version at the baseline | Work after migration |
+| --- | --- | --- |
+| [Catalog](../../internal/catalog/catalog.go) | `catalog.db` at [version 1](../../internal/catalog/migrations/0001_shared_objects.sql) | Preserve membership in `shared_objects`. Recheck availability against local objects before publishing. |
+| [Folder](../../internal/folder/state.go) | `folder.db` at [version 1](../../internal/folder/migrations/0001_folder.sql) | Load or create the binding. Reject a different role. Check `.storgo/id` when opening the root for each scan or cycle. |
 
-## 2. Embedded SQL and sqlc
+The caller embeds its own `migrations/*.sql`, calls `sqlitedb.Open(path)`
+and `sqlitedb.Migrate(ctx, db, files)`, and owns the returned pool.
+[Open](../../internal/sqlitedb/sqlitedb.go) sets mode 0600, one pooled
+connection per file, a 2,000 ms busy timeout, DELETE journaling and FULL
+synchronization. Keep those settings on replacement connections.
 
-Keep the [authoring workflow](../commands.md#catalog-migrations-and-sqlc).
-Validate the complete embedded directory before opening the library source.
-Require a nonempty sequence from 0001 with one file per number. Reject gaps,
-duplicates, invalid names and unreadable files. Keep transaction control
-and version writes out of migration SQL.
+## 2. One transaction per database
 
-The [upstream parser](https://github.com/golang-migrate/migrate/blob/v4.20.1/source/parse.go)
-expects a direction. [iofs](https://github.com/golang-migrate/migrate/blob/v4.20.1/source/iofs/iofs.go#L49-L82)
-skips names it cannot parse. Present a read-only virtual directory mapping
-`0001_shared_objects.sql` to `0001_shared_objects.up.sql` for the library.
-Map directory entries and reads consistently. Verify that every input
-appears exactly once with the same version and bytes. Keep the original
-files as the sole input to sqlc and replay. Never rename or duplicate SQL
-on disk. Provide no down files.
+The [runner](../../internal/sqlitedb/migrate.go) uses the following contract
+for a history of N files and an installed version V.
 
-## 3. One upgrade transaction
+1. Read `PRAGMA user_version` in the transaction. Reject an empty history,
+   V below zero or V greater than N. Require consecutive four-digit prefixes
+   from `0001_` in filename order. Abort on a gap, duplicate or read error.
+2. Replay the SQL on a separate in-memory SQLite connection. At V compare
+   the stored schema with the replay before executing pending SQL on disk.
+   Version zero requires an empty application schema.
+3. For each pending file, run it on the reference first, then on the live
+   transaction. Compare the final schemas before advancing the version.
+   Compare ordered SQL definitions of tables, indexes, views and triggers,
+   excluding SQLite's `sqlite_*` names. Extra migration metadata fails this check.
+4. When V is less than N, set `user_version` to N once. Commit the entire
+   batch. At V equal to N, verify the schema without reapplying SQL or
+   rewriting the version.
 
-Use [NewWithInstance](https://github.com/golang-migrate/migrate/blob/v4.20.1/migrate.go#L171-L191)
-with the virtual source and a transaction-bound driver. The stock SQLite
-driver would create metadata on attachment and close the supplied pool on
-shutdown. Never attach it to the application database.
+Schema replay checks definitions. Only tests with populated databases can
+verify data transformations. A constraint may pass on the empty reference
+and fail on a saved row.
 
-1. Begin a context-bound transaction. Read `PRAGMA user_version` as V and
-   take N from the validated file count. Reject V outside 0 through N.
-2. Replay files 1 through V into a private in-memory database. Compare the
-   ordered SQL definitions of every non-internal table, index, trigger and
-   view with the live transaction. Exclude only SQLite names matching `sqlite_*`.
-   At V = 0 require an empty application schema. At V = N end the transaction
-   after this check without rewriting the version.
-3. Replay the remainder on the reference database. Invoke `Up()` for the
-   pending suffix on the live transaction. The driver uses only that
-   transaction for SQL. A second pool checkout would block on the single
-   connection. Pass cancellation through to SQL execution. Bind the transaction
-   and execution function to one invocation. Keep no shared version state.
-4. Require a clean, contiguous sequence ending at N. Treat early termination
-   or `ErrNoChange` with pending steps as failure. Call `Migrate.Close`
-   once and check both returned errors before commit. Verify the final
-   schema against the reference.
-5. Set `PRAGMA user_version` to N inside the same transaction, read it
-   back and commit once. Only the caller owns the live pool.
+## 3. State that must survive
 
-### Driver contract
+- Keep the [catalog contract](0003-pull-based-object-replication.md#3-sqlite-catalog).
+  A missing object can change availability while its selection survives.
+  Folder objects stay outside the shared catalog unless explicitly selected.
+- Preserve [folder state](0006-one-way-folder-sync.md#3-folder-binding-and-stored-state)
+  on both roles. On A preserve the binding, file revisions and confirmations.
+  On B preserve the accepted and observed IDs, delivered object IDs, pending
+  receipts and any `dest_pending` row, including the staged filename.
+- The runner has no filesystem recovery or peer responsibilities. Only the
+  [destination cycle](../../internal/folder/cycle.go) may resume a pending
+  delivery. Migration alone must leave the synced folder and staging intact.
 
-| Callback | Required behavior |
-| --- | --- |
-| `Version` | Map SQLite zero to `database.NilVersion` (−1). Return positive versions unchanged. |
-| `SetVersion` | Track the [dirty and clean callbacks](https://github.com/golang-migrate/migrate/blob/v4.20.1/migrate.go#L723-L753) in memory for this attempt. Require the next version, exactly one successful run and a matching clean callback. |
-| `Run` | Execute the expected embedded SQL in order through the current transaction. Propagate read and execution errors with the database role and original filename. |
-| `Lock`, `Unlock` | Enforce one attempt per database under the startup owner's lifetime. Keep the outer transaction open through final validation. |
-| `Close` | Release only adapter resources. Leave the caller's transaction and pool under caller control. |
-| `Open`, `Drop` | Reject these operations. No URL-based open, forced version, automatic repair or downgrade. |
+## 4. Failures and evolution
 
-## 4. Failure and restart
+On cancellation or failure before commit, roll back the file's pending
+batch and fail startup. A later role check or failure to open another
+database cannot undo a committed upgrade. Close opened pools on startup
+failure. After an interrupted commit, reopen and verify the file before
+retrying. Never force a version or replace an unreadable database.
 
-On cancellation, replay mismatch, failed step or cleanup error before commit,
-abort startup and roll back the whole batch. Preserve the primary error
-and any cleanup failure. Close all readers and the reference database.
-No pending reader or worker may continue to use resources after return.
-
-Report the database role and failed step without logging rows or SQL bodies.
-A process exit or ambiguous commit error requires reopening under the same
-checks. Only a complete old or complete new state is valid. Reject unexpected
-metadata, including `schema_migrations`, even if it claims a clean version.
-Never delete, stamp or recreate the database to bypass a mismatch. A newer
-schema still requires the matching binary or a pre-upgrade backup.
+Follow the [migration workflow](../commands.md#catalog-migrations-and-sqlc).
+Append forward SQL only to the owning history. Keep transaction control
+and version writes in the runner. Leave shipped files unchanged. Both
+[sqlc configurations](../../sqlc.yaml) read the same SQL as their callers
+and generate separate packages. Query-only changes need no new version.
+An older binary can reopen only the enabled schemas it supports.
