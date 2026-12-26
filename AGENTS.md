@@ -12,7 +12,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | Full check before a PR | `make check` |
 | Lint and vulnerability checks | `make lint` and `make vuln` |
 | Check generated catalog code | `make sqlc-check` |
-| Docker checks | `make docker-e2e` and `make docker-e2e-replication` |
+| Docker checks | `make docker-e2e`, `make docker-e2e-replication` and `make docker-e2e-folder` |
 | Check this agent setup | `make agents-check` |
 
 ## Where code goes
@@ -49,8 +49,8 @@ experiment, which was removed. Do not extend them or reuse them in `storgod`.
 - Do not log object IDs, query strings or peer addresses in HTTP request logs.
 - Keep the wire protocol compatible with older nodes unless an accepted RFC
   says otherwise.
-- Never edit `internal/catalog/catalogdb` by hand or change an existing
-  migration.
+- Never edit `internal/catalog/catalogdb` or `internal/folder/folderdb` by hand
+  or change an existing migration.
 
 ## Working here
 

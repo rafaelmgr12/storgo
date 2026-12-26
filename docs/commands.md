@@ -76,7 +76,8 @@ assume the [default environment](v0.3.md#configuration). Make variables
 The catalog uses [numbered SQLite migrations](../internal/catalog/migrations)
 as the schema for both the publisher and [sqlc](../sqlc.yaml). The daemon
 embeds the SQL files and applies pending versions at publisher startup.
-Generated Go files are committed so normal builds, Docker and tests need
+`internal/folder` keeps `folder.db` in the same way, with its own `migrations`,
+`queries.sql` and generated `folderdb`. Generated Go files are committed so normal builds, Docker and tests need
 only the existing Go dependencies.
 
 For catalog changes, install [sqlc v1.31.1](https://github.com/sqlc-dev/sqlc/releases/tag/v1.31.1)
@@ -113,9 +114,10 @@ newer schemas. Restore the pre-upgrade backup if a downgrade requires it.
 | `make up-replication` | Start a publisher on A and a puller on B. Follow [replication.http](replication.http). |
 | `make docker-e2e` | Test explicit transfers with temporary ports and volumes. |
 | `make docker-e2e-replication` | Test automatic recovery and unsharing in an isolated project. |
+| `make docker-e2e-folder` | Test [one-way folder sync](v0.6.md) in an isolated project. |
 
 The two startup modes share volumes. See [switching modes and troubleshooting](docker.md#automatic-replication-with-rest-client).
-Use Bash for the replication setup. For both automated tests, install the
+Use Bash for the replication setup. For the automated tests, install the
 [Docker test prerequisites](docker.md#automated-test).
 
 Stop local servers using ports 8080 and 8081 first. Use `make docker-build`

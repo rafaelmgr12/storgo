@@ -23,7 +23,7 @@ identify the latest copy, explain pending work and recover from failure.
 | [v0.3 — Developer experience](v0.3.md) | Implemented | Run nodes and use the CLI, HTTP API or Compose walkthrough. |
 | [v0.4 — Reliability and observability](v0.4-observability.md) | Implemented | Inspect HTTP requests and individual push outcomes, and reconcile explicit peers. |
 | [v0.5 — Automatic replication](#v05--automatic-replication) | Implemented | Pull missing objects from one configured source after a restart or outage. |
-| [v0.6 — One-way folder sync](#v06--one-way-folder-sync) | Proposed | Open the latest delivered file on the desktop and see any conflicts. |
+| [v0.6 — One-way folder sync](#v06--one-way-folder-sync) | Ready for trial | Open the latest delivered file on the desktop and see any conflicts. |
 | [v0.7 — Secure pairing](#v07--secure-pairing) | Proposed | Approve or revoke devices and limit their access to specific folders. |
 | [v0.8 — Self-hosted delivery](#v08--self-hosted-delivery) | Proposed | Store a file on a third device when the laptop and desktop are never online together. |
 | [v0.9 — Desktop pilot](#v09--desktop-pilot) | Proposed | Set up a folder and tell when it is safe to turn off the sender. |
@@ -179,17 +179,21 @@ covers the standard Docker build, the manual-transfer test and the full
 [Tech Spec 0006](tech-specs/0006-one-way-folder-sync.md) ·
 [Implementation Plan 0006](plans/0006-one-way-folder-sync.md)
 
-- [ ] Configure one source and one destination root locally. Scan at startup
+The code is ready for the trial. Follow the [guide](v0.6.md) to use it. The
+[verification record](benchmarks/0004-one-way-folder-sync.md) links each scenario
+to its test. The milestone stays open until five people have tried it.
+
+- [x] Configure one source and one destination root locally. Scan at startup
   and periodically. Track relative path, source revision and object ID.
   Skip unstable writes and report files above the 64 MiB transfer limit.
-- [ ] Keep received paths inside the configured root, reject symlink escapes
+- [x] Keep received paths inside the configured root, reject symlink escapes
   and publish verified bytes atomically. Update a file only if it still
   matches the previous delivery. Preserve both versions on a conflict.
-- [ ] Record the outcome for each path and revision durably. Show "available"
+- [x] Record the outcome for each path and revision durably. Show "available"
   only after the receiver confirms publication of that revision. Replaying
   a delivery must not duplicate a conflict or roll back a newer revision.
   Keep destination edits local and leave deletions unpropagated.
-- [ ] Repeat the outage test with a real PDF. Open the desktop file and
+- [x] Repeat the outage test with a real PDF. Open the desktop file and
   compare its digest. Repeat with a conflicting desktop edit, an older
   delayed revision and a failed folder write after successful object receipt.
 - [ ] Have five people try the workflow with test data. Record setup time,
