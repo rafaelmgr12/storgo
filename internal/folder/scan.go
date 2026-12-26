@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/folder/folderdb"
 )
@@ -16,12 +17,15 @@ import (
 const (
 	// MaxFileSize equals the limit of an object transfer.
 	MaxFileSize int64 = 64 << 20
+
+	settleDelay = 2 * time.Second
 )
 
 // Problems that keep the last scan from recording a file.
 const (
 	problemTooLarge   = "too_large"
 	problemUnreadable = "unreadable"
+	problemUnstable   = "unstable"
 	problemObject     = "object"
 )
 
@@ -37,6 +41,7 @@ type SourceObjects interface {
 type Source struct {
 	state   *state
 	objects SourceObjects
+	wait    func(context.Context, time.Duration)
 }
 
 // OpenSource binds the folder at path to <data>/folder.db.
@@ -45,15 +50,26 @@ func OpenSource(ctx context.Context, data, path string, objects SourceObjects) (
 	if err != nil {
 		return nil, err
 	}
-	return &Source{state: s, objects: objects}, nil
+	return &Source{state: s, objects: objects, wait: wait}, nil
 }
 
 // Close closes the database.
 func (s *Source) Close() error { return s.state.close() }
 
+func wait(ctx context.Context, d time.Duration) {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+}
+
 type scanSummary struct {
-	outcome, first            string
-	files, recorded, problems int
+	outcome, first                          string
+	files, recorded, problems               int
+	ignored, unsupported, symlinks, special int
+	unreadableDirs                          int
 }
 
 func (r *scanSummary) record(class string) {
@@ -113,6 +129,9 @@ func (c *scan) run(ctx context.Context) error {
 	if err := c.walk(ctx, root, ""); err != nil {
 		return err
 	}
+	if len(c.selected) > 0 {
+		c.wait(ctx, settleDelay)
+	}
 	for _, o := range c.selected {
 		if err := c.capture(ctx, o); err != nil {
 			return err
@@ -126,14 +145,25 @@ func (c *scan) run(ctx context.Context) error {
 func (c *scan) walk(ctx context.Context, dir *os.Root, prefix string) error {
 	names, err := readNames(dir)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errFolder, err)
+		if prefix == "" {
+			return fmt.Errorf("%w: %w", errFolder, err)
+		}
+		return c.unreadableDir(ctx, prefix)
 	}
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		p := path.Join(prefix, name)
-		if p == stateDir || ignoredName(name) || !ValidPath(p) {
+		switch {
+		case p == stateDir:
+			continue
+		case ignoredName(name):
+			c.result.ignored++
+			continue
+		case !ValidPath(p):
+			c.result.unsupported++
+			c.result.record("unsupported")
 			continue
 		}
 		info, err := dir.Lstat(name)
@@ -145,6 +175,10 @@ func (c *scan) walk(ctx context.Context, dir *os.Root, prefix string) error {
 			err = c.inspect(ctx, p, info)
 		case info.IsDir():
 			err = c.descend(ctx, dir, p, name)
+		case info.Mode()&fs.ModeSymlink != 0:
+			c.result.symlinks++
+		default:
+			c.result.special++
 		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -168,10 +202,22 @@ func (c *scan) descend(ctx context.Context, parent *os.Root, p, name string) err
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, errNotDirectory):
 		return nil // It changed since Lstat. The next scan sees what it became.
 	case err != nil:
-		return fmt.Errorf("%w: %w", errFolder, err)
+		return c.unreadableDir(ctx, p)
 	}
 	defer dir.Close()
 	return c.walk(ctx, dir, p)
+}
+
+// unreadableDir keeps the files below p listed, because their absence from the
+// walk proves nothing.
+func (c *scan) unreadableDir(ctx context.Context, p string) error {
+	c.result.unreadableDirs++
+	c.result.record("unreadable")
+	low, high := p+"/", p+"0" // '0' follows '/' in ASCII.
+	if err := c.state.queries.SetUnreadableBetween(ctx, folderdb.SetUnreadableBetweenParams{Low: low, High: high}); err != nil {
+		return err
+	}
+	return c.exec(ctx, `INSERT OR IGNORE INTO temp.seen SELECT path FROM source_files WHERE path > ? AND path < ?`, low, high)
 }
 
 // inspect selects a file whose content may differ from its last revision.
@@ -196,7 +242,7 @@ func (c *scan) inspect(ctx context.Context, p string, info fs.FileInfo) error {
 	return nil
 }
 
-// capture stores a file and records a revision if its content changed.
+// capture stores a stable file and records a revision if its content changed.
 func (c *scan) capture(ctx context.Context, o observation) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -211,6 +257,9 @@ func (c *scan) capture(ctx context.Context, o observation) error {
 		return c.openFailed(ctx, o.path, err)
 	}
 	defer f.Close()
+	if !sameVersion(o.info, info) {
+		return c.problem(ctx, o.path, problemUnstable)
+	}
 
 	r := &reader{ctx: ctx, r: f, left: MaxFileSize}
 	id, err := c.objects.Put(r)
@@ -224,6 +273,15 @@ func (c *scan) capture(ctx context.Context, o observation) error {
 	case err != nil:
 		return c.problem(ctx, o.path, problemObject)
 	}
+	// Check the open file and the name, which an editor may have replaced.
+	after, err := f.Stat()
+	if err != nil {
+		return c.problem(ctx, o.path, problemUnreadable)
+	}
+	named, err := dir.Lstat(path.Base(o.path))
+	if err != nil || !sameVersion(info, after) || !sameVersion(info, named) || MaxFileSize-r.left != info.Size() {
+		return c.problem(ctx, o.path, problemUnstable)
+	}
 	return c.save(ctx, o.path, id, info)
 }
 
@@ -233,6 +291,10 @@ func (c *scan) openFailed(ctx context.Context, p string, err error) error {
 		return c.exec(ctx, `DELETE FROM temp.seen WHERE path = ?`, p)
 	}
 	return c.problem(ctx, p, problemUnreadable)
+}
+
+func sameVersion(a, b fs.FileInfo) bool {
+	return a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()) && os.SameFile(a, b)
 }
 
 func (c *scan) save(ctx context.Context, p, id string, info fs.FileInfo) error {
