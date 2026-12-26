@@ -25,6 +25,15 @@ func (q *Queries) AddSourceRevision(ctx context.Context, arg AddSourceRevisionPa
 	return err
 }
 
+const clearPending = `-- name: ClearPending :exec
+DELETE FROM dest_pending
+`
+
+func (q *Queries) ClearPending(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearPending)
+	return err
+}
+
 const confirmSourceRevision = `-- name: ConfirmSourceRevision :exec
 UPDATE source_revisions SET outcome = ?, reason = ?, confirmed_at = ?
 WHERE path = ? AND revision = ?
@@ -83,6 +92,25 @@ func (q *Queries) GetBinding(ctx context.Context) (GetBindingRow, error) {
 		&i.RootID,
 		&i.FolderID,
 		&i.SeenFolderID,
+	)
+	return i, err
+}
+
+const getDestFile = `-- name: GetDestFile :one
+SELECT path, revision, object_id, delivered_id, outcome, reason, receipt_pending FROM dest_files WHERE path = ?
+`
+
+func (q *Queries) GetDestFile(ctx context.Context, path string) (DestFile, error) {
+	row := q.db.QueryRowContext(ctx, getDestFile, path)
+	var i DestFile
+	err := row.Scan(
+		&i.Path,
+		&i.Revision,
+		&i.ObjectID,
+		&i.DeliveredID,
+		&i.Outcome,
+		&i.Reason,
+		&i.ReceiptPending,
 	)
 	return i, err
 }
@@ -173,6 +201,37 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveDestFile = `-- name: SaveDestFile :exec
+INSERT INTO dest_files (path, revision, object_id, delivered_id, outcome, reason, receipt_pending)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (path) DO UPDATE SET revision = excluded.revision, object_id = excluded.object_id,
+  delivered_id = excluded.delivered_id, outcome = excluded.outcome, reason = excluded.reason,
+  receipt_pending = excluded.receipt_pending
+`
+
+type SaveDestFileParams struct {
+	Path           string
+	Revision       int64
+	ObjectID       string
+	DeliveredID    string
+	Outcome        string
+	Reason         string
+	ReceiptPending bool
+}
+
+func (q *Queries) SaveDestFile(ctx context.Context, arg SaveDestFileParams) error {
+	_, err := q.db.ExecContext(ctx, saveDestFile,
+		arg.Path,
+		arg.Revision,
+		arg.ObjectID,
+		arg.DeliveredID,
+		arg.Outcome,
+		arg.Reason,
+		arg.ReceiptPending,
+	)
+	return err
 }
 
 const saveSourceFile = `-- name: SaveSourceFile :exec

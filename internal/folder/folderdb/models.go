@@ -4,6 +4,16 @@
 
 package folderdb
 
+type DestFile struct {
+	Path           string
+	Revision       int64
+	ObjectID       string
+	DeliveredID    string
+	Outcome        string
+	Reason         string
+	ReceiptPending bool
+}
+
 type SourceFile struct {
 	Path     string
 	Revision int64
