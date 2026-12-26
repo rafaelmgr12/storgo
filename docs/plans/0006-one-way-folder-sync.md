@@ -52,11 +52,12 @@ file aside, and stop here.
 ### 2. Share the migration runner
 
 Move the runner and connection settings out of
-[internal/catalog](../../internal/catalog/migrate.go) into a small internal
-package. Behavior and existing migrations stay the same.
+[internal/catalog](../../internal/catalog/catalog.go) into
+[internal/sqlitedb](../../internal/sqlitedb/migrate.go). Behavior and existing
+migrations stay the same.
 
-- [ ] The current catalog and migration tests pass with no changed assertions.
-- [ ] `make sqlc-check` reports no difference in generated code.
+- [x] The current catalog and migration tests pass with no changed assertions.
+- [x] `make sqlc-check` reports no difference in generated code.
 
 ### 3. Folder state and binding
 
