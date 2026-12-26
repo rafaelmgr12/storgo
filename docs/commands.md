@@ -77,8 +77,8 @@ The catalog uses [numbered SQLite migrations](../internal/catalog/migrations)
 as the schema for both the publisher and [sqlc](../sqlc.yaml). The daemon
 embeds the SQL files and applies pending versions at publisher startup.
 `internal/folder` keeps `folder.db` in the same way, with its own `migrations`,
-`queries.sql` and generated `folderdb`. Generated Go files are committed so normal builds, Docker and tests need
-only the existing Go dependencies.
+`queries.sql` and generated `folderdb`. Generated Go files are committed so
+normal builds, Docker and tests need only the existing Go dependencies.
 
 For catalog changes, install [sqlc v1.31.1](https://github.com/sqlc-dev/sqlc/releases/tag/v1.31.1)
 on your PATH or pass `SQLC=/path/to/sqlc` to Make.
