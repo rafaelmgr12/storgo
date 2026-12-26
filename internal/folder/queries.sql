@@ -57,3 +57,6 @@ VALUES (1, ?, ?, ?, ?, ?);
 
 -- name: ClearPending :exec
 DELETE FROM dest_pending;
+
+-- name: SetFolderIDs :exec
+UPDATE binding SET folder_id = ?, seen_folder_id = ? WHERE id = 1;

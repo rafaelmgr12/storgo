@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"log/slog"
+	"sync"
+	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/folder/folderdb"
 )
@@ -39,17 +42,29 @@ type Dest struct {
 	state   *state
 	objects DestObjects
 	remote  Remote
+	log     *slog.Logger
+	wait    func(context.Context, time.Duration)
+	now     func() time.Time
 	// step runs after each point where a crash leaves a different state.
 	step func(point string)
+
+	mu        sync.Mutex
+	last      cycleSummary
+	completed time.Time // Start of the last cycle that read every page.
 }
 
-// OpenDest binds the folder at path to <data>/folder.db.
-func OpenDest(ctx context.Context, data, path string, objects DestObjects, remote Remote) (*Dest, error) {
+// OpenDest binds the folder at path to <data>/folder.db. Start Run once and
+// wait for it before calling Close.
+func OpenDest(ctx context.Context, data, path string, objects DestObjects, remote Remote, log *slog.Logger) (*Dest, error) {
 	s, err := openState(ctx, data, path, RoleDest)
 	if err != nil {
 		return nil, err
 	}
-	return &Dest{state: s, objects: objects, remote: remote, step: func(string) {}}, nil
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Dest{state: s, objects: objects, remote: remote, log: log,
+		wait: wait, now: time.Now, step: func(string) {}}, nil
 }
 
 // Close closes the database.

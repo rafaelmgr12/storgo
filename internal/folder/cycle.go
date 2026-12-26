@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
+	"github.com/rafaelmgr12/storgo/internal/folder/folderdb"
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
 
@@ -21,6 +23,39 @@ func (s *cycleSummary) record(class string) {
 		s.first = class
 	}
 	s.outcome = "partial"
+}
+
+// errFolderID means that the source has another folder ID than the bound one.
+var errFolderID = errors.New("source folder ID changed")
+
+// Run pulls from the source until ctx is canceled. The wait starts after each
+// cycle. It returns early only when staging holds a local edit that it cannot
+// save, because another cycle could lose it.
+func (d *Dest) Run(ctx context.Context) {
+	for ctx.Err() == nil {
+		start := d.now()
+		s := d.cycle(ctx)
+		d.finish(start, s)
+		d.log.Info("folder_cycle", "outcome", s.outcome, "duration_ms", d.now().Sub(start).Milliseconds(),
+			"pages", s.pages, "entries", s.entries, "current", s.current, "saved", s.saved,
+			"conflicts", s.conflicts, "blocked", s.blocked, "failed", s.failed,
+			"regressions", s.regressions, "first_error", s.first)
+		if s.outcome == "stopped" {
+			return
+		}
+		if ctx.Err() == nil {
+			d.wait(ctx, interval)
+		}
+	}
+}
+
+func (d *Dest) finish(start time.Time, s cycleSummary) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.last = s
+	if s.outcome == "complete" || s.outcome == "partial" {
+		d.completed = start
+	}
 }
 
 func (d *Dest) cycle(ctx context.Context) cycleSummary {
@@ -38,6 +73,8 @@ func (d *Dest) cycle(ctx context.Context) cycleSummary {
 		outcome, class = "interrupted", "canceled"
 	case errors.Is(err, errFolder):
 		class = "folder"
+	case errors.Is(err, errFolderID):
+		class = "folder_id"
 	case errors.As(err, &remote):
 		class = remote.class()
 		if s.pages == 0 {
@@ -87,6 +124,9 @@ func (d *Dest) pull(ctx context.Context, s *cycleSummary) error {
 		if err != nil {
 			return &remoteError{err}
 		}
+		if err := d.observe(ctx, p.FolderID); err != nil {
+			return err
+		}
 		s.pages++
 		s.entries += len(p.Entries)
 		for _, e := range p.Entries {
@@ -98,6 +138,39 @@ func (d *Dest) pull(ctx context.Context, s *cycleSummary) error {
 			return nil
 		}
 	}
+}
+
+// observe binds the first folder ID and rejects any other one later. It
+// remembers the rejected ID, which the operator can then accept.
+func (d *Dest) observe(ctx context.Context, id string) error {
+	tx, err := d.state.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := d.state.queries.WithTx(tx)
+	b, err := q.GetBinding(ctx)
+	if err != nil {
+		return err
+	}
+	next := folderdb.SetFolderIDsParams{FolderID: b.FolderID}
+	if b.FolderID == "" {
+		next.FolderID = id
+	} else if b.FolderID != id {
+		next.SeenFolderID = id
+	}
+	if next.FolderID != b.FolderID || next.SeenFolderID != b.SeenFolderID {
+		if err := q.SetFolderIDs(ctx, next); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	if next.SeenFolderID != "" {
+		return errFolderID
+	}
+	return nil
 }
 
 // handle applies one entry if its revision is newer than the last one that B

@@ -285,6 +285,20 @@ func (q *Queries) SaveSourceFile(ctx context.Context, arg SaveSourceFileParams) 
 	return err
 }
 
+const setFolderIDs = `-- name: SetFolderIDs :exec
+UPDATE binding SET folder_id = ?, seen_folder_id = ? WHERE id = 1
+`
+
+type SetFolderIDsParams struct {
+	FolderID     string
+	SeenFolderID string
+}
+
+func (q *Queries) SetFolderIDs(ctx context.Context, arg SetFolderIDsParams) error {
+	_, err := q.db.ExecContext(ctx, setFolderIDs, arg.FolderID, arg.SeenFolderID)
+	return err
+}
+
 const setPending = `-- name: SetPending :exec
 INSERT INTO dest_pending (id, path, revision, object_id, previous_id, staged_name)
 VALUES (1, ?, ?, ?, ?, ?)

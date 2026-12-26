@@ -2,11 +2,15 @@ package folder
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
+
+	"github.com/rafaelmgr12/storgo/internal/folder/folderdb"
 )
 
 // fakeRemote serves entries whose content is their own text. Each hook can
@@ -156,6 +160,7 @@ func TestCycleStopsForAnotherSource(t *testing.T) {
 	f.offer("a", 1, "one")
 	d.wantCycle("complete", "none")
 	f.offer("a", 2, "two")
+	known := f.folderID
 
 	f.list = func(int) error { return ErrIdentity }
 	d.wantCycle("unavailable", "identity")
@@ -163,7 +168,21 @@ func TestCycleStopsForAnotherSource(t *testing.T) {
 	d.wantCycle("unavailable", "protocol")
 	f.list = func(int) error { return ErrUnavailable }
 	d.wantCycle("unavailable", "unavailable")
+	f.list = nil
+
+	f.folderID = newID()
+	d.wantCycle("failed", "folder_id")
+	b, err := d.state.queries.GetBinding(t.Context())
+	if err != nil || b.FolderID != known || b.SeenFolderID != f.folderID {
+		t.Errorf("binding = %+v, %v, want %s bound and %s seen", b, err, known, f.folderID)
+	}
 	d.wantFiles(map[string]string{"a": "one"})
+
+	f.folderID = known
+	d.wantCycle("complete", "none")
+	if b, err = d.state.queries.GetBinding(t.Context()); err != nil || b.SeenFolderID != "" {
+		t.Errorf("binding = %+v, %v, want no seen folder ID", b, err)
+	}
 }
 
 func TestCycleStopsWithoutItsFolder(t *testing.T) {
@@ -176,5 +195,41 @@ func TestCycleStopsWithoutItsFolder(t *testing.T) {
 	d.wantFiles(map[string]string{})
 	if len(f.lists) != 0 {
 		t.Error("asked the source although the folder is not the bound one")
+	}
+}
+
+func TestRunWaitsBetweenCyclesAndStopsOnStagedEdit(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("a", 1, "one")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var waits []time.Duration
+	d.wait = func(_ context.Context, delay time.Duration) {
+		if waits = append(waits, delay); len(waits) == 2 {
+			cancel()
+		}
+	}
+	d.Run(ctx)
+	if want := []time.Duration{30 * time.Second, 30 * time.Second}; !slices.Equal(waits, want) {
+		t.Errorf("waits = %v, want %v", waits, want)
+	}
+
+	// An interrupted swap left an edit that has no free name.
+	if err := os.WriteFile(d.path(stagingDir+"/edit"), []byte("edit"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.write("a.storgo-local-r2-"+idOf("edit")[:8], "occupied")
+	if err := d.state.queries.SetPending(t.Context(), folderdb.SetPendingParams{
+		Path: "a", Revision: 2, ObjectID: idOf("two"), PreviousID: idOf("one"), StagedName: "edit",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.wait = func(context.Context, time.Duration) { t.Error("waited for another cycle") }
+	d.Run(t.Context())
+	if d.last.outcome != "stopped" || d.last.first != "staged_edit" {
+		t.Errorf("last cycle = %+v, want stopped", d.last)
+	}
+	if _, err := os.Stat(d.path(stagingDir + "/edit")); errors.Is(err, os.ErrNotExist) {
+		t.Error("the edit is gone")
 	}
 }
