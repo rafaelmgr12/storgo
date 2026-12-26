@@ -1,6 +1,7 @@
 package folder
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -219,5 +220,47 @@ func TestDestStatusIsNotSavedWithPendingReceipt(t *testing.T) {
 	st, err := d.Status(t.Context(), "")
 	if err != nil || st.AllSaved || st.Counts["pending_receipts"] != 1 || !st.Files[0].ReceiptPending || st.Files[0].State != OutcomeSaved {
 		t.Errorf("status = %+v, %v, want a saved file with a pending receipt", st, err)
+	}
+}
+
+func TestSourceStatusReadsOneMoment(t *testing.T) {
+	s := newSourceTest(t)
+	s.write("a", "one")
+	s.run()
+	receipts := []Receipt{s.receipt("a", OutcomeSaved, ""), s.receipt("a", OutcomeConflict, "")}
+	wantStableStatus(t, s.Status, func(i int) error { return s.Confirm(t.Context(), receipts[i%2]) })
+}
+
+// wantStableStatus changes the only file of a role while it reads the status.
+// The counts and the file must always agree.
+func wantStableStatus(t *testing.T, status func(context.Context, string) (Status, error), change func(i int) error) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		var err error
+		for i := 0; i < 40 && err == nil; i++ {
+			err = change(i)
+		}
+		done <- err
+	}()
+	for {
+		st, err := status(t.Context(), "")
+		if err != nil {
+			t.Error(err)
+		} else if f := st.Files[0]; st.Counts[f.State] != 1 {
+			t.Errorf("counts = %v, want 1 file as %s", st.Counts, f.State)
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+			return
+		default:
+			if t.Failed() {
+				<-done
+				return
+			}
+		}
 	}
 }
