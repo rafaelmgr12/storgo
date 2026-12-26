@@ -94,7 +94,15 @@ func (s *Source) Status(ctx context.Context, after string) (Status, error) {
 	last, completed := s.last, s.completed
 	s.mu.Unlock()
 	st := newStatus(RoleSource, last.outcome, last.first, completed)
-	b, err := s.state.queries.GetBinding(ctx)
+	// Read the counts and the files at one moment. A receipt that arrives in
+	// between would make them disagree.
+	tx, err := s.state.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Status{}, err
+	}
+	defer tx.Rollback()
+	q := s.state.queries.WithTx(tx)
+	b, err := q.GetBinding(ctx)
 	if err != nil {
 		return Status{}, err
 	}
@@ -107,7 +115,7 @@ func (s *Source) Status(ctx context.Context, after string) (Status, error) {
 		st.Counts[name] = int64(n)
 	}
 
-	states, err := s.state.queries.CountSourceStates(ctx)
+	states, err := q.CountSourceStates(ctx)
 	if err != nil {
 		return Status{}, err
 	}
@@ -117,7 +125,7 @@ func (s *Source) Status(ctx context.Context, after string) (Status, error) {
 			st.AllSaved = false
 		}
 	}
-	rows, err := s.state.queries.ListSourceStatus(ctx, folderdb.ListSourceStatusParams{After: after, PageSize: PageSize + 1})
+	rows, err := q.ListSourceStatus(ctx, folderdb.ListSourceStatusParams{After: after, PageSize: PageSize + 1})
 	if err != nil {
 		return Status{}, err
 	}
@@ -147,13 +155,20 @@ func (d *Dest) Status(ctx context.Context, after string) (Status, error) {
 	last, completed := d.last, d.completed
 	d.mu.Unlock()
 	st := newStatus(RoleDest, last.outcome, last.first, completed)
-	b, err := d.state.queries.GetBinding(ctx)
+	// Read everything at one moment, as on the source.
+	tx, err := d.state.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Status{}, err
+	}
+	defer tx.Rollback()
+	q := d.state.queries.WithTx(tx)
+	b, err := q.GetBinding(ctx)
 	if err != nil {
 		return Status{}, err
 	}
 	st.FolderID, st.SeenFolderID = b.FolderID, b.SeenFolderID
 
-	states, err := d.state.queries.CountDestStates(ctx)
+	states, err := q.CountDestStates(ctx)
 	if err != nil {
 		return Status{}, err
 	}
@@ -169,7 +184,7 @@ func (d *Dest) Status(ctx context.Context, after string) (Status, error) {
 	if pending > 0 {
 		st.AllSaved = false
 	}
-	rows, err := d.state.queries.ListDestStatus(ctx, folderdb.ListDestStatusParams{After: after, PageSize: PageSize + 1})
+	rows, err := q.ListDestStatus(ctx, folderdb.ListDestStatusParams{After: after, PageSize: PageSize + 1})
 	if err != nil {
 		return Status{}, err
 	}
