@@ -13,7 +13,8 @@ func clearEnv(t *testing.T) {
 	for _, name := range []string{
 		"STORGO_DATA_DIR", "STORGO_HTTP_ADDR", "STORGO_P2P_ADDR",
 		"STORGO_PUBLISH_CATALOG", "STORGO_PULL_FROM", "STORGO_PULL_ID",
-		"STORGO_API_URL",
+		"STORGO_SYNC_SOURCE", "STORGO_SYNC_TO_ID", "STORGO_SYNC_DEST",
+		"STORGO_SYNC_FROM", "STORGO_SYNC_FROM_ID", "STORGO_API_URL",
 	} {
 		t.Setenv(name, "")
 	}
@@ -111,5 +112,22 @@ func TestLoadRejectsInvalidFile(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.yaml")
 	if _, err := Load(missing); err == nil || !strings.Contains(err.Error(), missing) {
 		t.Errorf("Load(missing) error = %v, want the path", err)
+	}
+}
+
+func TestLoadReadsFolderSyncSettings(t *testing.T) {
+	clearEnv(t)
+	path := writeFile(t, "sync_source: /file\nsync_to_id: file-id\nsync_dest: /dest\nsync_from: file:1\nsync_from_id: from-id\n")
+	t.Setenv("STORGO_SYNC_SOURCE", "/env")
+	t.Setenv("STORGO_SYNC_FROM", "env:1")
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Default()
+	want.SyncSource, want.SyncToID = "/env", "file-id"
+	want.SyncDest, want.SyncFrom, want.SyncFromID = "/dest", "env:1", "from-id"
+	if got != want {
+		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 }
