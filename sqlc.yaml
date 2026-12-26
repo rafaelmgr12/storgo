@@ -13,3 +13,18 @@ sql:
         overrides:
           - column: shared_objects.available
             go_type: bool
+  - engine: sqlite
+    schema: internal/folder/migrations
+    queries: internal/folder/queries.sql
+    gen:
+      go:
+        package: folderdb
+        out: internal/folder/folderdb
+        sql_package: database/sql
+        emit_empty_slices: true
+        omit_unused_structs: true
+        overrides:
+          - column: source_files.listed
+            go_type: bool
+          - column: dest_files.receipt_pending
+            go_type: bool

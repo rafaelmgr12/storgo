@@ -81,3 +81,12 @@ func openRegular(parent *os.Root, name string) (*os.File, fs.FileInfo, error) {
 	}
 	return f, opened, nil
 }
+
+// syncDir persists the names in dir.
+func syncDir(dir *os.Root) error {
+	f, err := dir.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
+}
