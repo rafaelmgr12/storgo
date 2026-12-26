@@ -16,6 +16,7 @@ description: Choose and run the right checks for a Storgo change. Use after edit
    | `go.mod`, `go.sum` or the Go version | `make vuln` |
    | `internal/catalog` or `internal/folder` SQL, or `sqlc.yaml` | `make sqlc-check` |
    | Replication, Compose, Dockerfile or `scripts/docker-*` | `make docker-e2e` and `make docker-e2e-replication` |
+   | `internal/folder`, Compose, Dockerfile or `scripts/docker-*` | `make docker-e2e-folder` |
    | `internal/node/peer`, `internal/peerconn` or `pkg/p2p` | The binary compatibility test below |
    | `internal/store` or transfer performance | `make bench-store` and `make bench-node`, before and after |
    | `AGENTS.md`, `.agents` or `.claude` | `make agents-check` |

@@ -114,9 +114,10 @@ newer schemas. Restore the pre-upgrade backup if a downgrade requires it.
 | `make up-replication` | Start a publisher on A and a puller on B. Follow [replication.http](replication.http). |
 | `make docker-e2e` | Test explicit transfers with temporary ports and volumes. |
 | `make docker-e2e-replication` | Test automatic recovery and unsharing in an isolated project. |
+| `make docker-e2e-folder` | Test [one-way folder sync](v0.6.md) in an isolated project. |
 
 The two startup modes share volumes. See [switching modes and troubleshooting](docker.md#automatic-replication-with-rest-client).
-Use Bash for the replication setup. For both automated tests, install the
+Use Bash for the replication setup. For the automated tests, install the
 [Docker test prerequisites](docker.md#automated-test).
 
 Stop local servers using ports 8080 and 8081 first. Use `make docker-build`

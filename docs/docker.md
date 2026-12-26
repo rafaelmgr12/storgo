@@ -8,6 +8,7 @@ needs access to the Docker base images.
 | --- | --- | --- |
 | Try automatic replication | `make up-replication` and [replication.http](replication.http) | Reuses the same volumes and enables A's catalog and B's pull. |
 | Check automatic recovery | `make docker-e2e-replication` | Uses disposable volumes in an isolated project. |
+| Check [one-way folder sync](v0.6.md) | `make docker-e2e-folder` | Uses disposable volumes in an isolated project. |
 | Check manual transfers | `make docker-e2e` | Uses a separate Compose project and removes its temporary volumes on exit. |
 | Explore requests in [VS Code](#vs-code-rest-client) or with [curl](#curl-walkthrough) | `make up` | Keeps both nodes running. `make down` stops them and preserves their volumes. |
 
@@ -47,6 +48,11 @@ starts B while A is unavailable and restores A. B must receive only the
 selected bytes. After unsharing and recreating B, the test checks an empty
 scan, persistent identities and retained bytes. Allow time for the real
 30-second interval. Each wait for a matching cycle has a 75-second limit.
+
+The [folder test](../scripts/docker-e2e-folder.sh) also uses them. It saves a PDF
+on A with B off and restarts A. B must deliver the file before A reports it as
+saved. The test then edits the PDF on both nodes and expects both versions. Last,
+it makes B's folder read-only, expects `blocked` and restores access.
 
 ## Automatic replication with REST Client
 
