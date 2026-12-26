@@ -83,7 +83,7 @@ Store folder state in a new SQLite file, `folder.db`, on each node. Folder
 objects do not enter `shared_objects`, so a v0.5 puller does not receive them
 and `share` keeps its meaning. `catalog.db` also keeps its schema. A v0.5
 binary can therefore open it after a rollback, although its
-[migration check](../../internal/catalog/migrate.go) rejects newer schemas.
+[migration check](../../internal/sqlitedb/migrate.go) rejects newer schemas.
 
 Configuring the folder is the explicit selection. It covers every regular
 file inside it, hidden files included, except for a short fixed list that A

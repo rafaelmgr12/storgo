@@ -85,7 +85,7 @@ The Go team supports the two latest major releases. Raise the version in
 - Explain guarantees, ownership and reasons. Do not narrate the code.
 - Use constants such as `http.StatusNotFound` instead of numbers.
 - Keep blank imports in `main` or tests. The SQLite driver in
-  `internal/catalog` is the exception.
+  `internal/sqlitedb` is the exception.
 
 ## Performance
 

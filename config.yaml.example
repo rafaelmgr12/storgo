@@ -9,5 +9,14 @@ publish_catalog: false
 # pull_from: 127.0.0.1:7001
 # pull_id: 64-character ID of that node
 
+# To send one folder to another node, set both values. The folder must exist.
+# sync_source: /home/me/Documents
+# sync_to_id: 64-character ID of the node that receives the folder
+
+# To receive a folder from another node, set these three values instead.
+# sync_dest: /home/me/Received
+# sync_from: 127.0.0.1:7001
+# sync_from_id: 64-character ID of the node that sends the folder
+
 # Node URL used by put, get, replicate, fetch, share and unshare.
 api: http://127.0.0.1:8080

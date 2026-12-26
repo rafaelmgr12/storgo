@@ -179,3 +179,38 @@ func TestCatalogConfigAndBindCleanup(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncCLI(t *testing.T) {
+	n, err := node.NewWithOptions(t.Context(), t.TempDir(), "127.0.0.1:0", node.Options{
+		SyncSource: t.TempDir(), SyncToID: strings.Repeat("a", 64),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	s := httptest.NewServer(httpapi.NewHandler(n))
+	defer s.Close()
+	t.Setenv("STORGO_API_URL", s.URL)
+
+	var out bytes.Buffer
+	if err := run([]string{"sync-status", "-after", "docs/a & b.pdf"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var status struct{ Role string }
+	if err := json.Unmarshal(out.Bytes(), &status); err != nil || status.Role != "source" {
+		t.Errorf("sync-status = %s, %v, want the source role", &out, err)
+	}
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"sync-status", "extra"}, "unexpected sync-status arguments"},
+		{[]string{"sync-status", "-after", "../x"}, "invalid cursor"},
+		{[]string{"sync-accept"}, "expected one"},
+		{[]string{"sync-accept", strings.Repeat("a", 64)}, "HTTP 404"},
+	} {
+		if err := run(tt.args, io.Discard); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("run(%v) error = %v, want %q", tt.args, err, tt.want)
+		}
+	}
+}

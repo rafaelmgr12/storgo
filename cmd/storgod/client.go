@@ -18,11 +18,16 @@ func client(ctx context.Context, args []string, out io.Writer) error {
 	file := f.String("config", "", configUsage)
 	api := f.String("api", "", "node HTTP URL (default from the settings)")
 	peer := f.String("peer", "", "peer P2P address")
+	after := f.String("after", "", "sync-status page cursor")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
-	if f.NArg() != 1 {
-		return errors.New("expected one file path or object ID")
+	if command == "sync-status" {
+		if f.NArg() != 0 {
+			return errors.New("unexpected sync-status arguments")
+		}
+	} else if f.NArg() != 1 {
+		return errors.New("expected one file path, object ID or folder ID")
 	}
 
 	cfg, err := config.Load(*file)
@@ -45,6 +50,10 @@ func client(ctx context.Context, args []string, out io.Writer) error {
 		}
 		defer file.Close()
 		return c.Put(ctx, file, out)
+	case "sync-status":
+		return c.SyncStatus(ctx, *after, out)
+	case "sync-accept":
+		return c.AcceptFolder(ctx, arg, out)
 	case "share", "unshare":
 		return c.SetShared(ctx, arg, command == "share", out)
 	case "get":
