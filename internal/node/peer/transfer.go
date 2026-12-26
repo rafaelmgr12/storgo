@@ -32,6 +32,9 @@ type Peer struct {
 	nodeID  string
 	store   Store
 	dial    peerconn.DialFunc
+
+	folder     FolderSource
+	folderDest string
 }
 
 // New binds a node identity and its storage. A nil reader disables publishing.
@@ -52,6 +55,8 @@ func (t Peer) Serve(ctx context.Context, c io.ReadWriter) {
 	switch m.Type {
 	case "catalog":
 		t.serveCatalog(ctx, c, raw)
+	case "folder":
+		t.serveFolder(ctx, c, raw)
 	case "hello":
 		_ = writeMessage(c, message{Type: "ok", NodeID: t.nodeID})
 	case "put":
