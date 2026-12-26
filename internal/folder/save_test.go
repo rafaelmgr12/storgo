@@ -23,6 +23,7 @@ type destTest struct {
 	data    string
 	dir     string
 	objects *store.ObjectStore
+	remote  Remote
 }
 
 func newDestTest(t *testing.T) *destTest {
@@ -39,7 +40,7 @@ func (d *destTest) reopen() {
 	if d.Dest != nil {
 		d.Close()
 	}
-	dest, err := OpenDest(d.t.Context(), d.data, d.dir, d.objects, slog.New(slog.DiscardHandler))
+	dest, err := OpenDest(d.t.Context(), d.data, d.dir, d.objects, d.remote, slog.New(slog.DiscardHandler))
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -381,7 +382,7 @@ func TestReasonOf(t *testing.T) {
 		{errNotDirectory, reasonPath},
 		{errSwapUnsupported, reasonNoSwap},
 		{swapError(syscall.EXDEV), reasonNoSwap},
-		{errObject, reasonObject},
+		{ErrObject, reasonObject},
 		{errBusy, reasonBusy},
 		{syscall.EIO, reasonIO},
 	} {
