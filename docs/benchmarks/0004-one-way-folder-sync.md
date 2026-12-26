@@ -5,12 +5,8 @@ has a passing test on Linux. A file saved on A with B off reached B's folder
 after B returned, and A showed `saved` only after the receipt. No test lost a
 local edit.
 
-**Still open.** Two checks are missing before v0.6 can be called implemented.
-
-- This code has not run on macOS yet. CI runs it there when the change becomes
-  a pull request. Only the [swap](../tech-specs/0006-one-way-folder-sync.md#5-saving-on-b)
-  has passed on macOS so far.
-- The [five-person trial](../ROADMAP.md#v06--one-way-folder-sync) has not started.
+**Still open.** The [five-person trial](../ROADMAP.md#v06--one-way-folder-sync)
+has not started. v0.6 is not implemented until its results are recorded.
 
 ## Scenarios
 
@@ -45,6 +41,15 @@ These ran on 2026-12-26 on Linux/amd64 with Go 1.27.5.
 | `TestPeerIDCompatibility` | Not run. It needs a separate peer binary. |
 | `govulncheck` | No reachable vulnerability. `make vuln` could not reach `vuln.go.dev`, so the same version read the database from `storage.googleapis.com/go-vulndb`. |
 | The [guide](../v0.6.md) | Followed on one computer: setup, delivery, an edit while running and a lost index. The edit arrived after 58 seconds. |
+
+### macOS
+
+`make check` [passed in CI on macOS](https://github.com/rafaelmgr12/storgo/actions/runs/51938691042)
+for the complete feature. The next run found a race that Linux had not shown.
+The status read its counts and its files in separate queries, and a receipt
+arrived in between. Both roles now read them in one transaction, and
+`TestSourceStatusReadsOneMoment` and `TestDestStatusReadsOneMoment` in
+[status_test.go](../../internal/folder/status_test.go) cover it.
 
 ### Docker
 
