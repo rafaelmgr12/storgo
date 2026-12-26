@@ -4,18 +4,22 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"errors"
 	"fmt"
-	"net/url"
-	"os"
 	"path/filepath"
 
 	"github.com/rafaelmgr12/storgo/internal/catalog/catalogdb"
+	"github.com/rafaelmgr12/storgo/internal/sqlitedb"
 	"github.com/rafaelmgr12/storgo/internal/store"
-	_ "modernc.org/sqlite"
 )
 
 const PageSize = 256
+
+// Version 1 is also the schema used by the original catalog implementation.
+//
+//go:embed migrations/*.sql
+var migrations embed.FS
 
 var ErrUnavailable = errors.New("catalog unavailable")
 
@@ -29,30 +33,12 @@ type Catalog struct {
 // Open validates every selection before serving pages. The count includes
 // missing and corrupt objects, whose membership is retained for recovery.
 func Open(ctx context.Context, root string, objects *store.ObjectStore, maxSize int64) (*Catalog, int, error) {
-	path, err := filepath.Abs(filepath.Join(root, "catalog.db"))
+	db, err := sqlitedb.Open(filepath.Join(root, "catalog.db"))
 	if err != nil {
 		return nil, 0, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return nil, 0, err
-	}
-	if err := errors.Join(f.Chmod(0600), f.Close()); err != nil {
-		return nil, 0, err
-	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
-	q := u.Query()
-	for _, setting := range []string{"busy_timeout(2000)", "journal_mode(DELETE)", "synchronous(FULL)"} {
-		q.Add("_pragma", setting)
-	}
-	u.RawQuery = q.Encode()
-	db, err := sql.Open("sqlite", u.String())
-	if err != nil {
-		return nil, 0, err
-	}
-	db.SetMaxOpenConns(1)
 	c := &Catalog{db: db, queries: catalogdb.New(db), objects: objects, maxSize: maxSize}
-	if err = migrate(ctx, db, migrations); err != nil {
+	if err = sqlitedb.Migrate(ctx, db, migrations); err != nil {
 		db.Close()
 		return nil, 0, fmt.Errorf("catalog schema: %w", err)
 	}
