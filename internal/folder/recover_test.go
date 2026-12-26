@@ -75,6 +75,15 @@ func (d *destTest) recoverOnce() error {
 	return d.recover(d.t.Context(), root)
 }
 
+func (d *destTest) loseDatabase() {
+	d.t.Helper()
+	d.Close()
+	if err := os.Remove(filepath.Join(d.data, "folder.db")); err != nil {
+		d.t.Fatal(err)
+	}
+	d.reopen()
+}
+
 func TestCrashDuringDelivery(t *testing.T) {
 	conflict := "docs/a.storgo-conflict-r2.txt"
 	for _, tt := range []struct {
@@ -203,4 +212,34 @@ func TestRecoveryReturnsSwappedDirectory(t *testing.T) {
 
 	d.want(d.entry("docs/a.txt", 2, "two"), OutcomeBlocked, reasonPath)
 	d.wantFiles(map[string]string{"docs/a.txt/inside": "kept"})
+}
+
+// Without folder.db, nothing says what a staged file is. B must keep it unless
+// its bytes exist elsewhere.
+func TestLostDatabaseKeepsStagedEdit(t *testing.T) {
+	d := newDestTest(t)
+	d.want(d.entry("docs/a.txt", 1, "one"), OutcomeSaved, "")
+	d.crash("changed", "late edit")
+	d.loseDatabase()
+
+	for range 2 { // A restart must not remove it either.
+		if err := d.recoverOnce(); !errors.Is(err, errStagedEdit) {
+			t.Fatalf("recover error = %v, want %v", err, errStagedEdit)
+		}
+	}
+	staged, err := filepath.Glob(d.path(stagingDir + "/*"))
+	if err != nil || len(staged) != 1 {
+		t.Fatalf("staging holds %v, %v, want the edit", staged, err)
+	}
+	if got, err := os.ReadFile(staged[0]); err != nil || string(got) != "late edit" {
+		t.Errorf("staged file = %q, %v, want the edit", got, err)
+	}
+
+	// The operator moves the file out of staging, and B continues.
+	if err := os.Remove(staged[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.recoverOnce(); err != nil {
+		t.Errorf("recover without the staged edit = %v, want nil", err)
+	}
 }
