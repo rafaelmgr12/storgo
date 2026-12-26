@@ -22,6 +22,11 @@ type Config struct {
 	PublishCatalog bool   `mapstructure:"publish_catalog"`
 	PullFrom       string `mapstructure:"pull_from"`
 	PullID         string `mapstructure:"pull_id"`
+	SyncSource     string `mapstructure:"sync_source"`
+	SyncToID       string `mapstructure:"sync_to_id"`
+	SyncDest       string `mapstructure:"sync_dest"`
+	SyncFrom       string `mapstructure:"sync_from"`
+	SyncFromID     string `mapstructure:"sync_from_id"`
 	APIURL         string `mapstructure:"api"`
 }
 
@@ -48,6 +53,11 @@ func Load(path string) (Config, error) {
 	v.SetDefault("publish_catalog", def.PublishCatalog)
 	v.SetDefault("pull_from", def.PullFrom)
 	v.SetDefault("pull_id", def.PullID)
+	v.SetDefault("sync_source", def.SyncSource)
+	v.SetDefault("sync_to_id", def.SyncToID)
+	v.SetDefault("sync_dest", def.SyncDest)
+	v.SetDefault("sync_from", def.SyncFrom)
+	v.SetDefault("sync_from_id", def.SyncFromID)
 	v.SetDefault("api", def.APIURL)
 
 	if path == "" {
@@ -100,6 +110,11 @@ func bindEnv(v *viper.Viper) error {
 		{"publish_catalog", "STORGO_PUBLISH_CATALOG"},
 		{"pull_from", "STORGO_PULL_FROM"},
 		{"pull_id", "STORGO_PULL_ID"},
+		{"sync_source", "STORGO_SYNC_SOURCE"},
+		{"sync_to_id", "STORGO_SYNC_TO_ID"},
+		{"sync_dest", "STORGO_SYNC_DEST"},
+		{"sync_from", "STORGO_SYNC_FROM"},
+		{"sync_from_id", "STORGO_SYNC_FROM_ID"},
 		{"api", "STORGO_API_URL"},
 	} {
 		if err := v.BindEnv(b.key, b.name); err != nil {

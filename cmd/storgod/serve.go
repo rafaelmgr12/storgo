@@ -33,6 +33,8 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	n, err := node.NewWithOptions(ctx, cfg.DataDir, cfg.P2PAddr, node.Options{
 		PublishCatalog: cfg.PublishCatalog, Logger: logger,
 		PullFrom: cfg.PullFrom, PullID: cfg.PullID,
+		SyncSource: cfg.SyncSource, SyncToID: cfg.SyncToID,
+		SyncDest: cfg.SyncDest, SyncFrom: cfg.SyncFrom, SyncFromID: cfg.SyncFromID,
 	})
 	if err != nil {
 		return err
