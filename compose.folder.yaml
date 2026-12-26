@@ -1,0 +1,19 @@
+# Used by scripts/docker-e2e-folder.sh, which reads both node IDs first.
+services:
+  node-a:
+    environment:
+      STORGO_SYNC_SOURCE: "/sync"
+      STORGO_SYNC_TO_ID: "${STORGO_SYNC_TO_ID:-}"
+    volumes:
+      - node-a-sync:/sync
+  node-b:
+    environment:
+      STORGO_SYNC_DEST: "/sync"
+      STORGO_SYNC_FROM: "node-a:7000"
+      STORGO_SYNC_FROM_ID: "${STORGO_SYNC_FROM_ID:-}"
+    volumes:
+      - node-b-sync:/sync
+
+volumes:
+  node-a-sync:
+  node-b-sync:
