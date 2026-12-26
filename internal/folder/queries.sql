@@ -37,3 +37,23 @@ SELECT * FROM source_revisions WHERE path = ? AND revision = ?;
 -- name: ConfirmSourceRevision :exec
 UPDATE source_revisions SET outcome = ?, reason = ?, confirmed_at = ?
 WHERE path = ? AND revision = ?;
+
+-- name: GetDestFile :one
+SELECT * FROM dest_files WHERE path = ?;
+
+-- name: SaveDestFile :exec
+INSERT INTO dest_files (path, revision, object_id, delivered_id, outcome, reason, receipt_pending)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (path) DO UPDATE SET revision = excluded.revision, object_id = excluded.object_id,
+  delivered_id = excluded.delivered_id, outcome = excluded.outcome, reason = excluded.reason,
+  receipt_pending = excluded.receipt_pending;
+
+-- name: GetPending :one
+SELECT path, revision, object_id, previous_id, staged_name FROM dest_pending WHERE id = 1;
+
+-- name: SetPending :exec
+INSERT INTO dest_pending (id, path, revision, object_id, previous_id, staged_name)
+VALUES (1, ?, ?, ?, ?, ?);
+
+-- name: ClearPending :exec
+DELETE FROM dest_pending;

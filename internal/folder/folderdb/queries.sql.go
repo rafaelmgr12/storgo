@@ -25,6 +25,15 @@ func (q *Queries) AddSourceRevision(ctx context.Context, arg AddSourceRevisionPa
 	return err
 }
 
+const clearPending = `-- name: ClearPending :exec
+DELETE FROM dest_pending
+`
+
+func (q *Queries) ClearPending(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearPending)
+	return err
+}
+
 const confirmSourceRevision = `-- name: ConfirmSourceRevision :exec
 UPDATE source_revisions SET outcome = ?, reason = ?, confirmed_at = ?
 WHERE path = ? AND revision = ?
@@ -83,6 +92,50 @@ func (q *Queries) GetBinding(ctx context.Context) (GetBindingRow, error) {
 		&i.RootID,
 		&i.FolderID,
 		&i.SeenFolderID,
+	)
+	return i, err
+}
+
+const getDestFile = `-- name: GetDestFile :one
+SELECT path, revision, object_id, delivered_id, outcome, reason, receipt_pending FROM dest_files WHERE path = ?
+`
+
+func (q *Queries) GetDestFile(ctx context.Context, path string) (DestFile, error) {
+	row := q.db.QueryRowContext(ctx, getDestFile, path)
+	var i DestFile
+	err := row.Scan(
+		&i.Path,
+		&i.Revision,
+		&i.ObjectID,
+		&i.DeliveredID,
+		&i.Outcome,
+		&i.Reason,
+		&i.ReceiptPending,
+	)
+	return i, err
+}
+
+const getPending = `-- name: GetPending :one
+SELECT path, revision, object_id, previous_id, staged_name FROM dest_pending WHERE id = 1
+`
+
+type GetPendingRow struct {
+	Path       string
+	Revision   int64
+	ObjectID   string
+	PreviousID string
+	StagedName string
+}
+
+func (q *Queries) GetPending(ctx context.Context) (GetPendingRow, error) {
+	row := q.db.QueryRowContext(ctx, getPending)
+	var i GetPendingRow
+	err := row.Scan(
+		&i.Path,
+		&i.Revision,
+		&i.ObjectID,
+		&i.PreviousID,
+		&i.StagedName,
 	)
 	return i, err
 }
@@ -175,6 +228,37 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 	return items, nil
 }
 
+const saveDestFile = `-- name: SaveDestFile :exec
+INSERT INTO dest_files (path, revision, object_id, delivered_id, outcome, reason, receipt_pending)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (path) DO UPDATE SET revision = excluded.revision, object_id = excluded.object_id,
+  delivered_id = excluded.delivered_id, outcome = excluded.outcome, reason = excluded.reason,
+  receipt_pending = excluded.receipt_pending
+`
+
+type SaveDestFileParams struct {
+	Path           string
+	Revision       int64
+	ObjectID       string
+	DeliveredID    string
+	Outcome        string
+	Reason         string
+	ReceiptPending bool
+}
+
+func (q *Queries) SaveDestFile(ctx context.Context, arg SaveDestFileParams) error {
+	_, err := q.db.ExecContext(ctx, saveDestFile,
+		arg.Path,
+		arg.Revision,
+		arg.ObjectID,
+		arg.DeliveredID,
+		arg.Outcome,
+		arg.Reason,
+		arg.ReceiptPending,
+	)
+	return err
+}
+
 const saveSourceFile = `-- name: SaveSourceFile :exec
 INSERT INTO source_files (path, revision, object_id, size, mtime_ns, listed, problem)
 VALUES (?, ?, ?, ?, ?, 1, '')
@@ -197,6 +281,30 @@ func (q *Queries) SaveSourceFile(ctx context.Context, arg SaveSourceFileParams) 
 		arg.ObjectID,
 		arg.Size,
 		arg.MtimeNs,
+	)
+	return err
+}
+
+const setPending = `-- name: SetPending :exec
+INSERT INTO dest_pending (id, path, revision, object_id, previous_id, staged_name)
+VALUES (1, ?, ?, ?, ?, ?)
+`
+
+type SetPendingParams struct {
+	Path       string
+	Revision   int64
+	ObjectID   string
+	PreviousID string
+	StagedName string
+}
+
+func (q *Queries) SetPending(ctx context.Context, arg SetPendingParams) error {
+	_, err := q.db.ExecContext(ctx, setPending,
+		arg.Path,
+		arg.Revision,
+		arg.ObjectID,
+		arg.PreviousID,
+		arg.StagedName,
 	)
 	return err
 }
