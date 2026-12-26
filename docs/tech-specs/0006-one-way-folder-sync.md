@@ -2,14 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted in [#121](https://github.com/rafaelmgr12/storgo/pull/121), after the [macOS check](#5-saving-on-b) passed. |
 | Decision | [RFC 0006](../rfcs/0006-one-way-folder-sync.md) |
 | Baseline | [Storgo at 77c9419](https://github.com/rafaelmgr12/storgo/tree/77c94192a9a8c800dec034814f9dadf3b6d9ee6e) |
 | Target | One source folder on A, one destination folder on B, trusted network, Linux and macOS |
 
 **A decides what is current. B decides how to save it.** A shows a revision as
-saved only after B's receipt. Do not approve this specification until the
-[atomic swap](#5-saving-on-b) passes on macOS in CI.
+saved only after B's receipt.
 
 ## 1. Operator contract
 
@@ -166,7 +165,12 @@ This needs `golang.org/x/sys` v0.24.0 or later as a direct dependency. Hash the
 file that came out. If it is neither `delivered_id` nor the new object, a user
 edited it during the comparison. Hard link that file beside the destination
 under the local name and record `conflict`. The link keeps later writes from a
-program that still has the file open.
+program that still has the file open. A swap also succeeds if the destination
+has just become a directory. In that case swap back and report `path`.
+
+The [swap tests](../../internal/folder/swap_test.go) passed in CI on
+[macOS arm64](https://github.com/rafaelmgr12/storgo/actions/runs/51868596551/job/160360050356)
+with Go 1.26.12, and on Linux.
 
 **Names.** `report.pdf` at revision 3 becomes `report.storgo-conflict-r3.pdf`.
 An edit caught by the swap becomes `report.storgo-local-r3-1a2b3c4d.pdf`, with
