@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const addSourceRevision = `-- name: AddSourceRevision :exec
+INSERT INTO source_revisions (path, revision, object_id, outcome, reason, confirmed_at)
+VALUES (?, ?, ?, '', '', 0)
+`
+
+type AddSourceRevisionParams struct {
+	Path     string
+	Revision int64
+	ObjectID string
+}
+
+func (q *Queries) AddSourceRevision(ctx context.Context, arg AddSourceRevisionParams) error {
+	_, err := q.db.ExecContext(ctx, addSourceRevision, arg.Path, arg.Revision, arg.ObjectID)
+	return err
+}
+
 const createBinding = `-- name: CreateBinding :exec
 INSERT INTO binding (id, role, root_id, folder_id, seen_folder_id) VALUES (1, ?, ?, ?, '')
 `
@@ -45,4 +61,80 @@ func (q *Queries) GetBinding(ctx context.Context) (GetBindingRow, error) {
 		&i.SeenFolderID,
 	)
 	return i, err
+}
+
+const getSourceFile = `-- name: GetSourceFile :one
+SELECT path, revision, object_id, size, mtime_ns, listed, problem FROM source_files WHERE path = ?
+`
+
+func (q *Queries) GetSourceFile(ctx context.Context, path string) (SourceFile, error) {
+	row := q.db.QueryRowContext(ctx, getSourceFile, path)
+	var i SourceFile
+	err := row.Scan(
+		&i.Path,
+		&i.Revision,
+		&i.ObjectID,
+		&i.Size,
+		&i.MtimeNs,
+		&i.Listed,
+		&i.Problem,
+	)
+	return i, err
+}
+
+const saveSourceFile = `-- name: SaveSourceFile :exec
+INSERT INTO source_files (path, revision, object_id, size, mtime_ns, listed, problem)
+VALUES (?, ?, ?, ?, ?, 1, '')
+ON CONFLICT (path) DO UPDATE SET revision = excluded.revision, object_id = excluded.object_id,
+  size = excluded.size, mtime_ns = excluded.mtime_ns, listed = 1, problem = ''
+`
+
+type SaveSourceFileParams struct {
+	Path     string
+	Revision int64
+	ObjectID string
+	Size     int64
+	MtimeNs  int64
+}
+
+func (q *Queries) SaveSourceFile(ctx context.Context, arg SaveSourceFileParams) error {
+	_, err := q.db.ExecContext(ctx, saveSourceFile,
+		arg.Path,
+		arg.Revision,
+		arg.ObjectID,
+		arg.Size,
+		arg.MtimeNs,
+	)
+	return err
+}
+
+const setSourceProblem = `-- name: SetSourceProblem :exec
+INSERT INTO source_files (path, revision, object_id, size, mtime_ns, listed, problem)
+VALUES (?, 0, '', 0, 0, 1, ?)
+ON CONFLICT (path) DO UPDATE SET listed = 1, problem = excluded.problem
+`
+
+type SetSourceProblemParams struct {
+	Path    string
+	Problem string
+}
+
+func (q *Queries) SetSourceProblem(ctx context.Context, arg SetSourceProblemParams) error {
+	_, err := q.db.ExecContext(ctx, setSourceProblem, arg.Path, arg.Problem)
+	return err
+}
+
+const setUnreadableBetween = `-- name: SetUnreadableBetween :exec
+UPDATE source_files SET problem = 'unreadable'
+WHERE listed = 1 AND path > ?1 AND path < ?2
+`
+
+type SetUnreadableBetweenParams struct {
+	Low  string
+	High string
+}
+
+func (q *Queries) SetUnreadableBetween(ctx context.Context, arg SetUnreadableBetweenParams) error {
+	_, err := q.db.ExecContext(ctx, setUnreadableBetween, arg.Low, arg.High)
+	return err
 }
