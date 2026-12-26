@@ -1,14 +1,26 @@
 package node
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/rafaelmgr12/storgo/internal/folder"
 	"github.com/rafaelmgr12/storgo/internal/node/pull"
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
+
+// folderSync owns the configured role of folder sync. At most one of source
+// and dest is set.
+type folderSync struct {
+	source *folder.Source
+	toID   string // The only node that may read source.
+	dest   *folder.Dest
+	cancel context.CancelFunc
+	done   chan struct{}
+}
 
 // validateSync accepts no role or one complete role whose folder exists and
 // does not overlap the data directory at root.
@@ -88,4 +100,61 @@ func isInside(child, parent string) (bool, error) {
 		}
 		child = next
 	}
+}
+
+// openFolder opens the database of the configured role, if any.
+func (n *Node) openFolder(ctx context.Context, opts Options) error {
+	var err error
+	switch {
+	case opts.SyncSource != "":
+		n.folder.toID = opts.SyncToID
+		n.folder.source, err = folder.OpenSource(ctx, n.root, opts.SyncSource, n.store, opts.Logger)
+	case opts.SyncDest != "":
+		remote := pull.Folder(opts.SyncFrom, opts.SyncFromID, n.transfers())
+		n.folder.dest, err = folder.OpenDest(ctx, n.root, opts.SyncDest, n.store, remote, opts.Logger)
+	}
+	if err != nil {
+		return fmt.Errorf("folder sync: %w", err)
+	}
+	return nil
+}
+
+// start runs the role in the only goroutine that scans or saves files.
+func (f *folderSync) start(parent context.Context) {
+	var run func(context.Context)
+	switch {
+	case f.source != nil:
+		run = f.source.Run
+	case f.dest != nil:
+		run = f.dest.Run
+	default:
+		return
+	}
+	ctx, cancel := context.WithCancel(parent)
+	f.cancel, f.done = cancel, make(chan struct{})
+	go func() {
+		defer close(f.done)
+		run(ctx)
+	}()
+}
+
+func (f *folderSync) stop() {
+	if f.cancel != nil {
+		f.cancel()
+	}
+}
+
+// close waits for the role and closes its database. Call stop first, and close
+// the peer listener so that no request still reads the database.
+func (f *folderSync) close() error {
+	if f.done != nil {
+		<-f.done
+	}
+	switch {
+	case f.source != nil:
+		return f.source.Close()
+	case f.dest != nil:
+		return f.dest.Close()
+	}
+	return nil
 }

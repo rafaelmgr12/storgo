@@ -30,6 +30,7 @@ type Node struct {
 	publisher  *publisher
 	cancelPull context.CancelFunc
 	pullDone   chan struct{}
+	folder     folderSync
 
 	mu          sync.Mutex
 	replication ReplicationStats
@@ -81,16 +82,20 @@ func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node
 			logger.Warn("catalog objects unavailable", "count", count)
 		}
 	}
+	if err := n.openFolder(ctx, opts); err != nil {
+		return nil, errors.Join(err, n.publisher.close())
+	}
 	l, err := peerconn.Listen(addr, func(call context.Context, rw io.ReadWriter) {
 		n.transfers().Serve(call, rw)
 	})
 	if err != nil {
-		return nil, errors.Join(err, n.publisher.close())
+		return nil, errors.Join(err, n.folder.close(), n.publisher.close())
 	}
 	n.listener = l
 	if opts.PullFrom != "" {
 		n.startPull(ctx, opts)
 	}
+	n.folder.start(ctx)
 	return n, nil
 }
 
@@ -128,11 +133,12 @@ func (n *Node) Close() error {
 	if n.cancelPull != nil {
 		n.cancelPull()
 	}
+	n.folder.stop()
 	err := n.listener.Close()
 	if n.pullDone != nil {
 		<-n.pullDone
 	}
-	return errors.Join(err, n.publisher.close())
+	return errors.Join(err, n.folder.close(), n.publisher.close())
 }
 
 // Put writes a local object and returns its content identifier.
@@ -146,7 +152,11 @@ func (n *Node) transfers() peer.Peer {
 	if n.publisher != nil {
 		reader = n.publisher.db
 	}
-	return peer.New(n.ID, n.store, reader)
+	p := peer.New(n.ID, n.store, reader)
+	if n.folder.source != nil {
+		p = p.WithFolder(n.folder.source, n.folder.toID)
+	}
+	return p
 }
 
 // PeerID requests the ID claimed by a peer. It does not authenticate the peer.
