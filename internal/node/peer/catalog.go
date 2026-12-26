@@ -17,9 +17,9 @@ var (
 	ErrSourceChanged = errors.New("unexpected source identity")
 )
 
-// Reject ambiguous top-level fields (including duplicate or differently
-// cased JSON keys). Catalog fields contain only strings, null or string lists.
-func fields(raw []byte) (map[string]json.RawMessage, error) {
+// Reject ambiguous fields of one object (including duplicate or differently
+// cased JSON keys) and more than limit of them. Callers check nested objects.
+func fields(raw []byte, limit int) (map[string]json.RawMessage, error) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	start, err := d.Token()
 	if err != nil || start != json.Delim('{') {
@@ -29,7 +29,7 @@ func fields(raw []byte) (map[string]json.RawMessage, error) {
 	for d.More() {
 		key, err := d.Token()
 		name, ok := key.(string)
-		if err != nil || !ok || obj[name] != nil || len(obj) >= 4 {
+		if err != nil || !ok || obj[name] != nil || len(obj) >= limit {
 			return nil, ErrBadPage
 		}
 		var val json.RawMessage
@@ -53,7 +53,7 @@ func (t Peer) serveCatalog(ctx context.Context, c io.Writer, raw []byte) {
 		fail("catalog unavailable")
 		return
 	}
-	m, err := fields(raw)
+	m, err := fields(raw, 4)
 	var after, kind string
 	if err != nil || json.Unmarshal(m["type"], &kind) != nil || kind != "catalog" || len(m) > 2 ||
 		(len(m) == 2 && (json.Unmarshal(m["after"], &after) != nil || !store.ValidObjectID(after))) {
@@ -97,7 +97,7 @@ func ListPage(ctx context.Context, addr, expected, after string) (catalog.Page, 
 }
 
 func decodePage(raw []byte, expected, after string) (catalog.Page, error) {
-	m, err := fields(raw)
+	m, err := fields(raw, 4)
 	var kind, id string
 	if err != nil || json.Unmarshal(m["type"], &kind) != nil {
 		return catalog.Page{}, ErrBadPage
