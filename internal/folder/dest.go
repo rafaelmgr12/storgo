@@ -18,6 +18,8 @@ type DestObjects interface {
 type Dest struct {
 	state   *state
 	objects DestObjects
+	// step runs after each point where a crash leaves a different state.
+	step func(point string)
 }
 
 // OpenDest binds the folder at path to <data>/folder.db.
@@ -26,7 +28,7 @@ func OpenDest(ctx context.Context, data, path string, objects DestObjects) (*Des
 	if err != nil {
 		return nil, err
 	}
-	return &Dest{state: s, objects: objects}, nil
+	return &Dest{state: s, objects: objects, step: func(string) {}}, nil
 }
 
 // Close closes the database.
@@ -34,6 +36,8 @@ func (d *Dest) Close() error { return d.state.close() }
 
 // result is what happened to one revision.
 type result struct{ outcome, reason string }
+
+func blocked(err error) result { return result{OutcomeBlocked, reasonOf(err)} }
 
 // commit records the result of e and forgets the pending change. It asks for a
 // new receipt only if the source would learn something from it.

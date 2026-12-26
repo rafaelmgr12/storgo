@@ -260,6 +260,30 @@ func (q *Queries) SaveSourceFile(ctx context.Context, arg SaveSourceFileParams) 
 	return err
 }
 
+const setPending = `-- name: SetPending :exec
+INSERT INTO dest_pending (id, path, revision, object_id, previous_id, staged_name)
+VALUES (1, ?, ?, ?, ?, ?)
+`
+
+type SetPendingParams struct {
+	Path       string
+	Revision   int64
+	ObjectID   string
+	PreviousID string
+	StagedName string
+}
+
+func (q *Queries) SetPending(ctx context.Context, arg SetPendingParams) error {
+	_, err := q.db.ExecContext(ctx, setPending,
+		arg.Path,
+		arg.Revision,
+		arg.ObjectID,
+		arg.PreviousID,
+		arg.StagedName,
+	)
+	return err
+}
+
 const setSourceProblem = `-- name: SetSourceProblem :exec
 INSERT INTO source_files (path, revision, object_id, size, mtime_ns, listed, problem)
 VALUES (?, 0, '', 0, 0, 1, ?)
