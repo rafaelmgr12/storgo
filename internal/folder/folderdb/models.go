@@ -3,3 +3,13 @@
 //   sqlc v1.31.1
 
 package folderdb
+
+type SourceFile struct {
+	Path     string
+	Revision int64
+	ObjectID string
+	Size     int64
+	MtimeNs  int64
+	Listed   bool
+	Problem  string
+}

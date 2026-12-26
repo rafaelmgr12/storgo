@@ -3,3 +3,21 @@ SELECT role, root_id, folder_id, seen_folder_id FROM binding WHERE id = 1;
 
 -- name: CreateBinding :exec
 INSERT INTO binding (id, role, root_id, folder_id, seen_folder_id) VALUES (1, ?, ?, ?, '');
+
+-- name: GetSourceFile :one
+SELECT * FROM source_files WHERE path = ?;
+
+-- name: SaveSourceFile :exec
+INSERT INTO source_files (path, revision, object_id, size, mtime_ns, listed, problem)
+VALUES (?, ?, ?, ?, ?, 1, '')
+ON CONFLICT (path) DO UPDATE SET revision = excluded.revision, object_id = excluded.object_id,
+  size = excluded.size, mtime_ns = excluded.mtime_ns, listed = 1, problem = '';
+
+-- name: AddSourceRevision :exec
+INSERT INTO source_revisions (path, revision, object_id, outcome, reason, confirmed_at)
+VALUES (?, ?, ?, '', '', 0);
+
+-- name: SetSourceProblem :exec
+INSERT INTO source_files (path, revision, object_id, size, mtime_ns, listed, problem)
+VALUES (?, 0, '', 0, 0, 1, ?)
+ON CONFLICT (path) DO UPDATE SET listed = 1, problem = excluded.problem;
