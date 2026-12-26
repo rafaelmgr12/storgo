@@ -70,7 +70,7 @@ Add `internal/folder` to the package table in [AGENTS.md](../../AGENTS.md).
 - [ ] Remove or change `.storgo/id` and expect an error. Move the folder and
   expect success. Delete `folder.db` and expect the same root ID with a new
   folder ID.
-- [ ] Fuzz the path check. An accepted path must stay local according to
+- [x] Fuzz the path check. An accepted path must stay local according to
   `filepath.IsLocal`.
 
 ### 4. Scan on A

@@ -129,7 +129,8 @@ names are only counted, because they may not be valid text.
 A valid path is slash-separated UTF-8 of at most 1,024 bytes, with components
 of at most 255 bytes. It has no empty, `.` or `..` component, control character
 or backslash. `.storgo` and names containing `.storgo-conflict-` or
-`.storgo-local-` are reserved. A and B apply the same check.
+`.storgo-local-` are reserved. Compare them without case or invisible
+characters, which some macOS filesystems ignore. A and B apply the same check.
 
 ## 5. Saving on B
 
