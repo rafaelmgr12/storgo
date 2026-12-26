@@ -21,3 +21,7 @@ VALUES (?, ?, ?, '', '', 0);
 INSERT INTO source_files (path, revision, object_id, size, mtime_ns, listed, problem)
 VALUES (?, 0, '', 0, 0, 1, ?)
 ON CONFLICT (path) DO UPDATE SET listed = 1, problem = excluded.problem;
+
+-- name: SetUnreadableBetween :exec
+UPDATE source_files SET problem = 'unreadable'
+WHERE listed = 1 AND path > sqlc.arg(low) AND path < sqlc.arg(high);

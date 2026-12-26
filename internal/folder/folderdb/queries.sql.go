@@ -123,3 +123,18 @@ func (q *Queries) SetSourceProblem(ctx context.Context, arg SetSourceProblemPara
 	_, err := q.db.ExecContext(ctx, setSourceProblem, arg.Path, arg.Problem)
 	return err
 }
+
+const setUnreadableBetween = `-- name: SetUnreadableBetween :exec
+UPDATE source_files SET problem = 'unreadable'
+WHERE listed = 1 AND path > ?1 AND path < ?2
+`
+
+type SetUnreadableBetweenParams struct {
+	Low  string
+	High string
+}
+
+func (q *Queries) SetUnreadableBetween(ctx context.Context, arg SetUnreadableBetweenParams) error {
+	_, err := q.db.ExecContext(ctx, setUnreadableBetween, arg.Low, arg.High)
+	return err
+}
