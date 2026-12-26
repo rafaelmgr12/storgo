@@ -18,6 +18,10 @@ For the [step-by-step guide](docs/docker.md#automatic-replication-with-rest-clie
 use Bash, GNU Make and Docker Compose. Run `make docker-e2e-replication`
 to test recovery in an isolated project.
 
+**Sync one folder.** [One-way folder sync](docs/v0.6.md) copies the files of a
+folder on A to a folder on B and shows which ones have arrived. It is ready for
+a trial with test files.
+
 ## Try manual transfers with Docker Compose
 
 With Docker Compose and GNU Make, run `make up` to start two nodes on
