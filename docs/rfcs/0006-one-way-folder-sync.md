@@ -228,12 +228,11 @@ optimizing it.
 The five-person trial in the roadmap closes the milestone. A false "Saved" or
 a lost edit stops the rollout.
 
-## Open question
+## Resolved question
 
-**Does the atomic swap work on macOS?** A small check on Linux succeeded with
-`renameat2`. The `golang.org/x/sys` version in `go.mod` has no macOS wrapper.
-Prove it in CI before approving the specification. If it fails, reconsider
-setting the old file aside.
+**Does the atomic swap work on macOS?** Yes. The tests passed in CI on macOS and
+Linux. The [specification](../tech-specs/0006-one-way-folder-sync.md#5-saving-on-b)
+links the run.
 
 ## Out of scope
 
