@@ -1329,7 +1329,7 @@ milestones. These do not necessarily correspond to published releases.
 | v0.4 | Reliability and Observability | Implemented |
 | RFC 0002 | Reusable Peer Messaging | Selected for a prototype |
 | v0.5 | [Automatic Replication](v0.5.md) | Implemented |
-| v0.6 | One-way Folder Sync | Proposed |
+| v0.6 | [One-way Folder Sync](v0.6.md) | Ready for trial |
 
 ### 18.1. v0.1 — Local Storage
 
@@ -1461,6 +1461,6 @@ flowchart TB
 ```
 
 Storgo stores immutable objects. You can request individual transfers
-or let B fetch missing selections automatically. The [next proposed
-milestone](ROADMAP.md#v06--one-way-folder-sync) adds file paths, revision
-tracking and confirmation after a file reaches its destination folder.
+or let B fetch missing selections automatically. [One-way
+folder sync](v0.6.md), ready for trial, adds file paths, revision tracking and
+confirmation after a file reaches its destination folder.

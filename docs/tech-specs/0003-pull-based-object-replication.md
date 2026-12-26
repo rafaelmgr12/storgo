@@ -160,7 +160,7 @@ its compatible dependencies in the catalog PR after checking the project's
 [Go version](../../go.mod), Linux and macOS. Report any required toolchain
 change separately before raising the minimum version.
 
-The [migration runner](../../internal/catalog/migrate.go) embeds the
+The [migration runner](../../internal/sqlitedb/migrate.go) reads the embedded
 [versioned SQL files](../../internal/catalog/migrations). Version 1 matches
 the original catalog, including its existing `user_version`. On startup the
 runner checks the installed schema against an in-memory database built from
