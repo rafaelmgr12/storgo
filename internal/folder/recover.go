@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/rafaelmgr12/storgo/internal/folder/folderdb"
 )
@@ -106,5 +107,21 @@ func (d *Dest) interrupted(root *os.Root, e Entry, pending folderdb.GetPendingRo
 		return saved, nil
 	default:
 		return both, d.keepEdit(root, e, staged, id)
+	}
+}
+
+// cleanStaging deletes every staged file except keep, which the database knows.
+// It stops at a file that may be the only copy of a local edit, which happens
+// when folder.db was lost or restored from an older backup.
+func (d *Dest) cleanStaging(root *os.Root, keep string) error {
+	if name == keep || !info.Mode().IsRegular() {
+		continue
+	}
+	disposable := strings.HasSuffix(name, partSuffix) || hasOtherName(info) || d.isStored(root, name)
+	if !disposable {
+		return errStagedEdit
+	}
+	if err := dir.Remove(name); err != nil {
+		return err
 	}
 }
