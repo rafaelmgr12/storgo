@@ -1,8 +1,14 @@
 -- name: GetBinding :one
-SELECT role, root_id, folder_id, seen_folder_id FROM binding WHERE id = 1;
+SELECT role, root_id, folder_id, seen_folder_id, receipts_from FROM binding WHERE id = 1;
 
 -- name: CreateBinding :exec
 INSERT INTO binding (id, role, root_id, folder_id, seen_folder_id) VALUES (1, ?, ?, ?, '');
+
+-- name: SetReceiptsFrom :exec
+UPDATE binding SET receipts_from = ? WHERE id = 1;
+
+-- name: ForgetReceipts :exec
+UPDATE source_revisions SET outcome = '', reason = '', confirmed_at = 0 WHERE outcome <> '';
 
 -- name: GetSourceFile :one
 SELECT * FROM source_files WHERE path = ?;
@@ -30,6 +36,12 @@ WHERE listed = 1 AND path > sqlc.arg(low) AND path < sqlc.arg(high);
 SELECT path, revision, object_id, size FROM source_files
 WHERE listed = 1 AND revision > 0 AND path > sqlc.arg(after)
 ORDER BY path LIMIT sqlc.arg(page_size);
+
+-- name: ListUnconfirmed :many
+SELECT f.path, f.revision, f.object_id, f.size FROM source_files f
+JOIN source_revisions r ON r.path = f.path AND r.revision = f.revision
+WHERE f.listed = 1 AND r.outcome IN ('', 'blocked') AND f.path > sqlc.arg(after)
+ORDER BY f.path LIMIT sqlc.arg(page_size);
 
 -- name: GetSourceRevision :one
 SELECT * FROM source_revisions WHERE path = ? AND revision = ?;

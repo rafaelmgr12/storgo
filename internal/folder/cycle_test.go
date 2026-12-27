@@ -29,6 +29,10 @@ type fakeRemote struct {
 	fetch   func(e Entry) error
 	confirm func(r Receipt) error
 
+	// unconfirmed names the entries whose receipts the source has lost. Without
+	// it, the source is too old to answer.
+	unconfirmed []string
+
 	lists    []string
 	fetches  []string
 	receipts []Receipt
@@ -61,6 +65,23 @@ func (f *fakeRemote) List(_ context.Context, after string) (Page, error) {
 	p := Page{FolderID: f.folderID}
 	for _, e := range f.entries {
 		if e.Path > after {
+			if len(p.Entries) == f.pageSize {
+				p.Next = p.Entries[len(p.Entries)-1].Path
+				break
+			}
+			p.Entries = append(p.Entries, e)
+		}
+	}
+	return p, nil
+}
+
+func (f *fakeRemote) Unconfirmed(_ context.Context, after string) (Page, error) {
+	if f.unconfirmed == nil {
+		return Page{}, ErrUnavailable
+	}
+	p := Page{FolderID: f.folderID}
+	for _, e := range f.entries {
+		if e.Path > after && slices.Contains(f.unconfirmed, e.Path) {
 			if len(p.Entries) == f.pageSize {
 				p.Next = p.Entries[len(p.Entries)-1].Path
 				break
@@ -274,6 +295,34 @@ func TestUnknownReceiptDoesNotHoldBackOthers(t *testing.T) {
 	}
 	d.wantCycle("partial", "receipt")
 	f.wantReceipts("b r1 saved")
+}
+
+func TestCycleRepeatsReceiptsThatTheSourceLost(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.pageSize = 2
+	for _, name := range []string{"a", "b", "c", "d"} {
+		f.offer(name, 1, "content of "+name)
+	}
+	d.wantCycle("complete", "none")
+	f.receipts = nil
+
+	f.unconfirmed = []string{"a", "c", "d"}
+	d.wantCycle("complete", "none")
+	f.wantReceipts("a r1 saved", "c r1 saved", "d r1 saved")
+
+	// A receipt that fails now does not make the file pending again on B, but
+	// the source keeps asking for it.
+	f.confirm = func(Receipt) error { return errors.New("lost") }
+	d.wantCycle("partial", "receipt")
+	f.confirm, f.unconfirmed = nil, []string{"a"}
+	d.wantCycle("complete", "none")
+	f.wantReceipts("a r1 saved")
+
+	// B confirms only what it handled itself.
+	f.offer("a", 2, "missing")
+	f.fetch = func(Entry) error { return syscall.ECONNRESET }
+	d.wantCycle("partial", "transfer")
+	f.wantReceipts()
 }
 
 func TestCycleNeverGoesBackwards(t *testing.T) {

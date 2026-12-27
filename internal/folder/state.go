@@ -91,6 +91,28 @@ func (s *state) bind(ctx context.Context, role string) error {
 	})
 }
 
+// acceptReceiptsFrom forgets the receipts of any other node than dest. They
+// say nothing about the files on dest.
+func (s *state) acceptReceiptsFrom(ctx context.Context, dest string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := s.queries.WithTx(tx)
+	b, err := q.GetBinding(ctx)
+	if err != nil || b.ReceiptsFrom == dest {
+		return err
+	}
+	if err := q.ForgetReceipts(ctx); err != nil {
+		return err
+	}
+	if err := q.SetReceiptsFrom(ctx, dest); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // openRoot opens the folder after checking that it is still the bound one.
 func (s *state) openRoot() (*os.Root, error) {
 	root, err := os.OpenRoot(s.path)

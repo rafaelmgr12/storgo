@@ -94,11 +94,34 @@ func (s *Source) Page(ctx context.Context, after string) (Page, error) {
 	for _, row := range rows {
 		p.Entries = append(p.Entries, Entry(row))
 	}
+	return p.cut(), nil
+}
+
+// Unconfirmed lists the entries of Page that have no final outcome. The
+// destination uses it to notice receipts that this database has lost.
+func (s *Source) Unconfirmed(ctx context.Context, after string) (Page, error) {
+	b, err := s.state.queries.GetBinding(ctx)
+	if err != nil {
+		return Page{}, err
+	}
+	rows, err := s.state.queries.ListUnconfirmed(ctx, folderdb.ListUnconfirmedParams{After: after, PageSize: PageSize + 1})
+	if err != nil {
+		return Page{}, err
+	}
+	p := Page{FolderID: b.FolderID, Entries: make([]Entry, 0, len(rows))}
+	for _, row := range rows {
+		p.Entries = append(p.Entries, Entry(row))
+	}
+	return p.cut(), nil
+}
+
+// cut limits p to PageSize entries and sets the cursor if it had more.
+func (p Page) cut() Page {
 	if len(p.Entries) > PageSize {
 		p.Entries = p.Entries[:PageSize]
 		p.Next = p.Entries[PageSize-1].Path
 	}
-	return p, nil
+	return p
 }
 
 // Confirm commits a receipt. Repeating one changes nothing, and a blocked
