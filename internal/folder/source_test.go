@@ -3,6 +3,8 @@ package folder
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -61,6 +63,45 @@ func TestPageCoversEveryListedEntryOnce(t *testing.T) {
 				t.Errorf("pages = %d, want %d", pages, wantPages)
 			}
 		})
+	}
+}
+
+func TestUnconfirmedListsFilesWithoutFinalOutcome(t *testing.T) {
+	s := newSourceTest(t)
+	for _, name := range []string{"blocked", "conflict", "edited", "gone", "saved", "waiting"} {
+		s.write(name, name)
+	}
+	s.scanOnce("complete")
+	for name, outcome := range map[string]string{"blocked": OutcomeBlocked, "conflict": OutcomeConflict, "edited": OutcomeSaved, "saved": OutcomeSaved} {
+		reason := ""
+		if outcome == OutcomeBlocked {
+			reason = reasonIO
+		}
+		if err := s.Confirm(t.Context(), s.receipt(name, outcome, reason)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.write("edited", "second version")
+	if err := os.Remove(filepath.Join(s.dir, "gone")); err != nil {
+		t.Fatal(err)
+	}
+	s.scanOnce("complete")
+
+	list := func(after string) (got []string) {
+		p, err := s.Unconfirmed(t.Context(), after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range p.Entries {
+			got = append(got, fmt.Sprintf("%s r%d", e.Path, e.Revision))
+		}
+		return got
+	}
+	if got, want := list(""), []string{"blocked r1", "edited r2", "waiting r1"}; !slices.Equal(got, want) {
+		t.Errorf("unconfirmed = %q, want %q", got, want)
+	}
+	if got, want := list("blocked"), []string{"edited r2", "waiting r1"}; !slices.Equal(got, want) {
+		t.Errorf("unconfirmed after blocked = %q, want %q", got, want)
 	}
 }
 

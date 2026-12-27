@@ -222,6 +222,7 @@ IDs are shortened here.
 ```jsonl
 {"type":"folder","node_id":"bbbb","after":"docs/a.pdf"}
 {"type":"folder_page","node_id":"aaaa","folder_id":"ffff","entries":[{"path":"docs/b.pdf","revision":3,"object_id":"cccc","size":120}],"next_cursor":null}
+{"type":"folder_unconfirmed","node_id":"bbbb","after":"docs/a.pdf"}
 {"type":"folder_receipt","node_id":"bbbb","folder_id":"ffff","path":"docs/b.pdf","revision":3,"object_id":"cccc","outcome":"saved","reason":""}
 {"type":"folder_receipt_ok","node_id":"aaaa"}
 {"type":"error","error":"folder unavailable"}
@@ -230,6 +231,9 @@ IDs are shortened here.
 - Omit `after` on the first page. List at most 256 entries with `listed` 1, in
   increasing byte order. The cursor is the last path of a full page if more
   entries exist, otherwise null.
+- `folder_unconfirmed` takes the same fields and gets the same reply. It lists
+  only entries whose current revision has no outcome or is `blocked`. An older A
+  answers `unknown request`, and B then skips this step.
 - Encode pages without HTML escaping. A path then grows at most twofold, so a
   full page stays below the 1 MiB frame limit.
 - A answers `folder unavailable` if the role is off or `node_id` is not
@@ -255,7 +259,13 @@ Run a cycle at startup and 30 seconds after each cycle ends. Send pending
 receipts first, then read the pages and send each new receipt after its commit.
 Clear `receipt_pending` only after A's answer. A failed receipt does not stop
 later files. If A cannot be reached while B resends, leave the rest for the next
-cycle and go on to the pages. Send a `blocked` receipt only when its reason changes.
+cycle and go on to the pages. Handling a file again makes a new `blocked`
+receipt only if the reason changed.
+
+After the last page, ask A for its unconfirmed entries. If B already handled the
+same revision and object, send its receipt again, even if A acknowledged it
+before. A loses receipts when its data is restored from an older backup. This
+also repeats matching `blocked` receipts on each cycle, which change nothing.
 
 Stop the cycle on a node ID or folder ID mismatch. For a changed folder ID,
 save it in `seen_folder_id` and wait for `sync-accept`. For a revision that
@@ -279,7 +289,8 @@ and reasons above and `folder`, `database`, `canceled`, `staged_edit`,
 - For a rollback, stop the node and remove the `sync_` settings before starting
   the older binary, which rejects unknown keys. Keep `folder.db` and `.storgo`.
 - Memory holds one page and one transfer, plus the paths selected in a scan.
-  Each cycle makes at least `ceil(N / 256)` page requests for N files.
+  Each cycle makes at least `ceil(N / 256)` page requests for N files, and one
+  more for the unconfirmed entries.
 - The [trust boundary](../rfcs/0006-one-way-folder-sync.md#trust-boundary)
   applies. Node ID checks catch mistakes and do not stop an attacker.
 

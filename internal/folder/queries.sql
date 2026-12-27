@@ -31,6 +31,12 @@ SELECT path, revision, object_id, size FROM source_files
 WHERE listed = 1 AND revision > 0 AND path > sqlc.arg(after)
 ORDER BY path LIMIT sqlc.arg(page_size);
 
+-- name: ListUnconfirmed :many
+SELECT f.path, f.revision, f.object_id, f.size FROM source_files f
+JOIN source_revisions r ON r.path = f.path AND r.revision = f.revision
+WHERE f.listed = 1 AND r.outcome IN ('', 'blocked') AND f.path > sqlc.arg(after)
+ORDER BY f.path LIMIT sqlc.arg(page_size);
+
 -- name: GetSourceRevision :one
 SELECT * FROM source_revisions WHERE path = ? AND revision = ?;
 

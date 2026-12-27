@@ -23,6 +23,7 @@ var (
 // FolderSource serves the entries of one folder and records its receipts.
 type FolderSource interface {
 	Page(ctx context.Context, after string) (folder.Page, error)
+	Unconfirmed(ctx context.Context, after string) (folder.Page, error)
 	Confirm(ctx context.Context, r folder.Receipt) error
 }
 
@@ -102,7 +103,7 @@ func (t Peer) serveFolder(ctx context.Context, c io.Writer, raw []byte) {
 		fail("folder unavailable")
 		return
 	}
-	valid := field(m, "type", &kind) && kind == "folder"
+	valid := field(m, "type", &kind) && (kind == "folder" || kind == "folder_unconfirmed")
 	if len(m) == 3 {
 		valid = valid && field(m, "after", &after) && folder.ValidPath(after)
 	}
@@ -110,7 +111,11 @@ func (t Peer) serveFolder(ctx context.Context, c io.Writer, raw []byte) {
 		fail("invalid cursor")
 		return
 	}
-	p, err := t.folder.Page(ctx, after)
+	list := t.folder.Page
+	if kind == "folder_unconfirmed" {
+		list = t.folder.Unconfirmed
+	}
+	p, err := list(ctx, after)
 	if err != nil {
 		fail("folder unavailable")
 		return
@@ -155,7 +160,17 @@ func (t Peer) serveReceipt(ctx context.Context, c io.Writer, raw []byte) {
 // FolderPage requests the entries after a path and validates the whole page
 // against the expected source.
 func (t Peer) FolderPage(ctx context.Context, addr, expected, after string) (folder.Page, error) {
-	req, err := encodeFolder(folderRequest{Type: "folder", NodeID: t.nodeID, After: after})
+	return t.folderPage(ctx, "folder", addr, expected, after)
+}
+
+// UnconfirmedPage is like FolderPage, but lists only the entries without a
+// final outcome. An older source answers with ErrFolderUnavailable.
+func (t Peer) UnconfirmedPage(ctx context.Context, addr, expected, after string) (folder.Page, error) {
+	return t.folderPage(ctx, "folder_unconfirmed", addr, expected, after)
+}
+
+func (t Peer) folderPage(ctx context.Context, kind, addr, expected, after string) (folder.Page, error) {
+	req, err := encodeFolder(folderRequest{Type: kind, NodeID: t.nodeID, After: after})
 	if err != nil {
 		return folder.Page{}, err
 	}

@@ -464,6 +464,53 @@ func (q *Queries) ListSourceStatus(ctx context.Context, arg ListSourceStatusPara
 	return items, nil
 }
 
+const listUnconfirmed = `-- name: ListUnconfirmed :many
+SELECT f.path, f.revision, f.object_id, f.size FROM source_files f
+JOIN source_revisions r ON r.path = f.path AND r.revision = f.revision
+WHERE f.listed = 1 AND r.outcome IN ('', 'blocked') AND f.path > ?1
+ORDER BY f.path LIMIT ?2
+`
+
+type ListUnconfirmedParams struct {
+	After    string
+	PageSize int64
+}
+
+type ListUnconfirmedRow struct {
+	Path     string
+	Revision int64
+	ObjectID string
+	Size     int64
+}
+
+func (q *Queries) ListUnconfirmed(ctx context.Context, arg ListUnconfirmedParams) ([]ListUnconfirmedRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnconfirmed, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnconfirmedRow{}
+	for rows.Next() {
+		var i ListUnconfirmedRow
+		if err := rows.Scan(
+			&i.Path,
+			&i.Revision,
+			&i.ObjectID,
+			&i.Size,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resetDestFiles = `-- name: ResetDestFiles :exec
 UPDATE dest_files SET revision = 0, outcome = '', reason = '', receipt_pending = 0
 `

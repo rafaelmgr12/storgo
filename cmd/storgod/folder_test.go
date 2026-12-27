@@ -63,8 +63,14 @@ func (p *folderPair) startB() {
 // restart gives A a new scan and B a new cycle without waiting 30 seconds.
 func (p *folderPair) restart() {
 	p.t.Helper()
-	p.b.stop(p.t)
 	p.a.stop(p.t)
+	p.restartB()
+}
+
+// restartB starts A, which must be stopped, and gives B a new cycle.
+func (p *folderPair) restartB() {
+	p.t.Helper()
+	p.b.stop(p.t)
 	p.startA()
 	p.waitFor(p.a, "a finished scan", func(s folder.Status) bool { return s.ScannedAt != nil })
 	p.startB()
@@ -217,6 +223,30 @@ func TestFolderSyncReportsFailedWrite(t *testing.T) {
 	p.restart()
 	p.waitForState("saved", 2)
 	wantFolder(t, p.dirB, map[string][]byte{"report.pdf": pdf("second")})
+}
+
+func TestRestoredSourceGetsItsReceiptsAgain(t *testing.T) {
+	p := newFolderPair(t)
+	write(t, p.dirA, "report.pdf", pdf("first"))
+	p.startA()
+	p.waitForState("waiting", 1)
+	p.a.stop(t)
+	backup := filepath.Join(t.TempDir(), "data")
+	if err := os.CopyFS(backup, os.DirFS(p.rootA)); err != nil {
+		t.Fatal(err)
+	}
+	p.startA()
+	p.startB()
+	p.waitForState("saved", 1)
+
+	// The backup is older than the receipt.
+	p.a.stop(t)
+	p.rootA = backup
+	p.restartB()
+	if st := p.waitForState("saved", 1); !st.AllSaved {
+		t.Errorf("status = %+v, want everything saved", st)
+	}
+	wantFolder(t, p.dirB, map[string][]byte{"report.pdf": pdf("first")})
 }
 
 // Opt in with the same two binaries as TestBinaryCompatibility.
