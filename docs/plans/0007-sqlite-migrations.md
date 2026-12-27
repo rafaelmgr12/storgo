@@ -73,22 +73,26 @@ stopped pair, a confirmed file and a separate catalog selection on A.
 | Reopen either upgraded role with the old binary | Reject folder version 2. With sync disabled the old publisher can open the catalog and leaves `folder.db` untouched. |
 | Start with a fresh catalog and an unsupported folder schema | The node never serves. The catalog remains at version 1. Retry with a supported folder copy and verify startup. |
 
-- [ ] Automate the matrix. Check versions on each restart and verify that
-  existing selections and folder IDs survive. A disabled role must leave
-  its database absent or untouched.
+- [x] [Automate the matrix](../../cmd/storgod/folder_upgrade_test.go).
+  Check versions on each restart and verify that existing selections and
+  folder IDs survive. A disabled role must leave its database absent or
+  untouched.
 
 ## Verification and rollback
 
 Run from the repository root on Linux and macOS. Supply independently
-built binaries for the last command, using the [pre-folder baseline](https://github.com/rafaelmgr12/storgo/tree/29913d87c1d8b4883a94ca50360817bfaabccc0c)
-and the revision under test. The pre-folder binary covers v0.5 compatibility.
-The schema 1 binary above exercises a different upgrade path.
+built binaries for the last two commands. Use the [pre-folder baseline](https://github.com/rafaelmgr12/storgo/tree/29913d87c1d8b4883a94ca50360817bfaabccc0c)
+as `$old` for v0.5 compatibility, the schema 1 binary above as `$folder_v1`
+for the upgrade matrix and the revision under test as `$new`. The unsupported
+schema and retry test runs during `make check` without external binaries.
 
 ```sh
 go test -race -count=1 ./internal/sqlitedb/... ./internal/catalog/... ./internal/folder/... ./internal/node/...
 make check
 STORGO_BASELINE_BIN="$old" STORGO_CANDIDATE_BIN="$new" \
   go test -count=1 -v ./cmd/storgod -run '^Test(Binary|Pull|Folder)Compatibility$'
+STORGO_FOLDER_V1_BIN="$folder_v1" STORGO_CANDIDATE_BIN="$new" \
+  go test -count=1 -v ./cmd/storgod -run '^TestFolderUpgradeCompatibility$'
 ```
 
 Follow the [verification rules](../../.agents/skills/verify-change/SKILL.md)
