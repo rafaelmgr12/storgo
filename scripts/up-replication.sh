@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-compose=(docker compose -f compose.yaml -f compose.pull.yaml)
+# The end-to-end test supplies its disposable data mounts here.
+compose=(docker compose -f compose.yaml "$@" -f compose.pull.yaml)
 
 start_node() {
     local node=$1 deadline
@@ -20,7 +21,7 @@ start_node() {
 start_node node-a
 source_id=$("${compose[@]}" exec -T node-a cat /data/node-id)
 if [[ ! $source_id =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Invalid node-a identity in /data/node-id. Check the publisher volume." >&2
+    echo "Invalid node-a identity in /data/node-id. Check the publisher data directory." >&2
     exit 1
 fi
 

@@ -18,7 +18,7 @@ wait_for_cycle() {
 }
 
 step="enable publication and automatic pull on fresh volumes"
-COMPOSE_PROJECT_NAME="$project" bash scripts/up-replication.sh
+COMPOSE_PROJECT_NAME="$project" bash scripts/up-replication.sh -f compose.e2e.yaml
 a="http://$(compose port node-a 8080)"
 b="http://$(compose port node-b 8080)"
 ready "$a"
@@ -58,7 +58,7 @@ request 200 "$a/catalog/$id" -X DELETE
 jq -e '.shared == false' "$body" >/dev/null
 download "$a"
 # The new container starts with fresh logs and the existing volume.
-STORGO_PULL_ID="$node_a" docker compose -p "$project" -f compose.yaml -f compose.pull.yaml \
+STORGO_PULL_ID="$node_a" docker compose -p "$project" "${test_files[@]}" -f compose.pull.yaml \
     up -d --force-recreate --no-deps node-b
 b="http://$(compose port node-b 8080)"
 ready "$b"

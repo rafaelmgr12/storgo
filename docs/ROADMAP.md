@@ -130,7 +130,7 @@ performance measurements predate #30.
   download, replication and fetch. Limit HTTP uploads to 64 MiB.
 - [x] Configure data paths, listener addresses and client URLs with flags
   and environment variables.
-- [x] Supply a Docker image, a two-node Compose setup with separate volumes
+- [x] Supply a Docker image, a two-node Compose setup with separate local data directories
   and a [local walkthrough](commands.md).
 - [x] Provide Make targets for development, tests and benchmarks and
   [CI](../.github/workflows/go-build-test.yml) for Linux and macOS.

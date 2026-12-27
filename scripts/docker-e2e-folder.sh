@@ -4,7 +4,7 @@ source scripts/docker-e2e-common.sh
 
 # Replace the shared helper so that cleanup also removes the folder volumes.
 compose() {
-    docker compose -f compose.yaml -f compose.folder.yaml -p "$project" "$@"
+    docker compose "${test_files[@]}" -f compose.folder.yaml -p "$project" "$@"
 }
 
 # A one-page PDF. Every version must have the same length to keep its offsets.
@@ -72,7 +72,7 @@ wait_for_status() {
 url() { echo "http://$(compose port "$1" 8080)"; }
 
 step="read both node IDs before any role is on"
-docker compose -f compose.yaml -p "$project" up --build -d
+docker compose "${test_files[@]}" -p "$project" up --build -d
 a=$(url node-a)
 b=$(url node-b)
 ready "$a"

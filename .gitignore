@@ -32,6 +32,7 @@ bin/*
 /3000_network
 # Local settings, copied from config.yaml.example
 /config.yaml
-# Local node directories used in docs/commands.md
+# Local node data directories
 /storgo-data/
 /storgo-data-b/
+/.local-data/
