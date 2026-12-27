@@ -27,6 +27,7 @@ for the command list.
 
 - Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
 - [Current roadmap](ROADMAP.md) — v0.5 complete, v0.6 in trial
+- [RFC 0008 — Adopt golang-migrate for SQLite upgrades](rfcs/0008-golang-migrate.md) — proposed
 - [RFC 0007 — Keep the shared SQLite migration runner](rfcs/0007-sqlite-migrations.md) — proposed
 - [Tech Spec 0007 — SQLite upgrades for catalog and folder state](tech-specs/0007-sqlite-migrations.md) — proposed
 - [Implementation Plan 0007 — Verify SQLite upgrades across both databases](plans/0007-sqlite-migrations.md) — proposed
