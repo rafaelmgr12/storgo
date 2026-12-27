@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"strings"
 )
 
 // Migrate applies the pending migrations/*.sql files and advances user_version
@@ -16,6 +15,12 @@ func Migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 	if err != nil {
 		return err
 	}
+	src, err := migrationSource(files, paths)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -39,23 +44,20 @@ func Migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 	defer reference.Close()
 	reference.SetMaxOpenConns(1)
 	for i, path := range paths {
-		if !strings.HasPrefix(path, fmt.Sprintf("migrations/%04d_", i+1)) {
-			return fmt.Errorf("expected migration %04d, found %s", i+1, path)
-		}
 		if i == version {
 			if err := checkSchema(ctx, tx, reference); err != nil {
 				return err
 			}
 		}
-		body, err := fs.ReadFile(files, path)
+		body, err := readStep(src, i+1)
 		if err != nil {
 			return err
 		}
-		if _, err := reference.ExecContext(ctx, string(body)); err != nil {
+		if _, err := reference.ExecContext(ctx, body); err != nil {
 			return fmt.Errorf("validate %s: %w", path, err)
 		}
 		if i >= version {
-			if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+			if _, err := tx.ExecContext(ctx, body); err != nil {
 				return fmt.Errorf("apply %s: %w", path, err)
 			}
 		}
