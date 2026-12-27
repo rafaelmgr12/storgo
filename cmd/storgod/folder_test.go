@@ -249,6 +249,36 @@ func TestRestoredSourceGetsItsReceiptsAgain(t *testing.T) {
 	wantFolder(t, p.dirB, map[string][]byte{"report.pdf": pdf("first")})
 }
 
+func TestNewDestinationMustConfirmEveryFile(t *testing.T) {
+	p := newFolderPair(t)
+	write(t, p.dirA, "report.pdf", pdf("first"))
+	p.startA()
+	p.waitForState("waiting", 1)
+	p.startB()
+	p.waitForState("saved", 1)
+	p.b.stop(t)
+	p.a.stop(t)
+
+	first, second := *p, newFolderPair(t)
+	p.idB, p.rootB, p.dirB = second.idB, second.rootB, second.dirB
+	p.startA()
+	if st := p.waitFor(p.a, "a finished scan", func(s folder.Status) bool { return s.ScannedAt != nil }); st.AllSaved || st.Files[0].State != "waiting" {
+		t.Errorf("status before the new destination started = %+v, want one waiting file", st)
+	}
+	p.startB()
+	p.waitForState("saved", 1)
+	wantFolder(t, p.dirB, map[string][]byte{"report.pdf": pdf("first")})
+	p.b.stop(t)
+	p.a.stop(t)
+
+	// The first destination already has the file and confirms it again.
+	p.idB, p.rootB, p.dirB = first.idB, first.rootB, first.dirB
+	p.startA()
+	p.waitForState("waiting", 1)
+	p.startB()
+	p.waitForState("saved", 1)
+}
+
 // Opt in with the same two binaries as TestBinaryCompatibility.
 func TestFolderCompatibility(t *testing.T) {
 	base, candidate := os.Getenv("STORGO_BASELINE_BIN"), os.Getenv("STORGO_CANDIDATE_BIN")
