@@ -23,7 +23,7 @@ identify the latest copy, explain pending work and recover from failure.
 | [v0.3 — Developer experience](v0.3.md) | Implemented | Run nodes and use the CLI, HTTP API or Compose walkthrough. |
 | [v0.4 — Reliability and observability](v0.4-observability.md) | Implemented | Inspect HTTP requests and individual push outcomes, and reconcile explicit peers. |
 | [v0.5 — Automatic replication](#v05--automatic-replication) | Implemented | Pull missing objects from one configured source after a restart or outage. |
-| [v0.6 — One-way folder sync](#v06--one-way-folder-sync) | Ready for trial | Open the latest delivered file on the desktop and see any conflicts. |
+| [v0.6 — One-way folder sync](#v06--one-way-folder-sync) | Implemented | Open the latest delivered file on the desktop and see any conflicts. |
 | [v0.7 — Secure pairing](#v07--secure-pairing) | Proposed | Approve or revoke devices and limit their access to specific folders. |
 | [v0.8 — Self-hosted delivery](#v08--self-hosted-delivery) | Proposed | Store a file on a third device when the laptop and desktop are never online together. |
 | [v0.9 — Desktop pilot](#v09--desktop-pilot) | Proposed | Set up a folder and tell when it is safe to turn off the sender. |
@@ -179,9 +179,13 @@ covers the standard Docker build, the manual-transfer test and the full
 [Tech Spec 0006](tech-specs/0006-one-way-folder-sync.md) ·
 [Implementation Plan 0006](plans/0006-one-way-folder-sync.md)
 
-The code is ready for the trial. Follow the [guide](v0.6.md) to use it. The
+Follow the [guide](v0.6.md) to use it. The
 [verification record](benchmarks/0004-one-way-folder-sync.md) links each scenario
-to its test. The milestone stays open until five people have tried it.
+to its test.
+
+**No user has tried it yet.** The five-person trial is on hold until the
+[desktop pilot](#v09--desktop-pilot), because setup needs a terminal today and
+would hide what the trial should measure. Keep using test files until then.
 
 - [x] Configure one source and one destination root locally. Scan at startup
   and periodically. Track relative path, source revision and object ID.
@@ -196,10 +200,6 @@ to its test. The milestone stays open until five people have tried it.
 - [x] Repeat the outage test with a real PDF. Open the desktop file and
   compare its digest. Repeat with a conflicting desktop edit, an older
   delayed revision and a failed folder write after successful object receipt.
-- [ ] Have five people try the workflow with test data. Record setup time,
-  time from reconnection to publication, requests for help and whether
-  they can tell which device holds the current version. Investigate any
-  false confirmation or lost edit before expanding scope.
 
 ### v0.7 — Secure pairing
 
@@ -229,9 +229,11 @@ desktop are used at different times.
 - [ ] Support setup, pairing and folder selection without a terminal.
   Explain offline peers, low disk space, conflicts and the last confirmed
   revision. State when the sender may go offline.
-- [ ] Aim for four of five participants completing setup and identifying
-  the current copy unaided. Record repeat use after a week. Investigate
-  every false confirmation or lost edit before expanding the pilot.
+- [ ] Run the five-person trial moved from [v0.6](#v06--one-way-folder-sync),
+  with test data. Aim for four of five participants completing setup and
+  identifying the current copy unaided. Record setup time, time from
+  reconnection to publication, requests for help and repeat use after a week.
+  Investigate every false confirmation or lost edit before expanding the pilot.
 
 ### v1.0 — Independent operation
 

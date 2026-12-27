@@ -5,8 +5,8 @@ has a passing test on Linux. A file saved on A with B off reached B's folder
 after B returned, and A showed `saved` only after the receipt. No test lost a
 local edit.
 
-**Still open.** The [five-person trial](../ROADMAP.md#v06--one-way-folder-sync)
-has not started. v0.6 is not implemented until its results are recorded.
+**Not covered.** No user has tried it. The five-person trial is on hold until the
+[desktop pilot](../ROADMAP.md#v09--desktop-pilot).
 
 ## Scenarios
 
@@ -41,6 +41,27 @@ These ran on 2026-12-26 on Linux/amd64 with Go 1.27.5.
 | `TestPeerIDCompatibility` | Not run. It needs a separate peer binary. |
 | `govulncheck` | No reachable vulnerability. `make vuln` could not reach `vuln.go.dev`, so the same version read the database from `storage.googleapis.com/go-vulndb`. |
 | The [guide](../v0.6.md) | Followed on one computer: setup, delivery, an edit while running and a lost index. The edit arrived after 58 seconds. |
+
+### After the recovery fixes and golang-migrate
+
+Fixes to staged edits and receipts ([#157](https://github.com/rafaelmgr12/storgo/pull/157),
+[#158](https://github.com/rafaelmgr12/storgo/pull/158),
+[#159](https://github.com/rafaelmgr12/storgo/pull/159)) and the
+[new migration runner](../rfcs/0008-golang-migrate.md) came after the checks above.
+These ran on 2026-12-27 against
+[d7f41e1](https://github.com/rafaelmgr12/storgo/tree/d7f41e1) on Linux/amd64 with
+Go 1.27.5.
+
+| Check | Result |
+| --- | --- |
+| `make check`, `make agents-check` | Passed |
+| `make sqlc-check` with sqlc 1.31.1 | Passed |
+| `make lint`, `make vuln` and `make check` on macOS | Passed in CI. Lint and vulnerabilities ran on Linux. |
+| `TestBinaryCompatibility`, `TestPullCompatibility`, `TestFolderCompatibility`, `TestPeerIDCompatibility` against [29913d8](https://github.com/rafaelmgr12/storgo/tree/29913d8) | Passed. `TestPeerIDCompatibility` ran from the new node to the old one only. |
+| `TestFolderUpgradeCompatibility` against [ff56765](https://github.com/rafaelmgr12/storgo/tree/ff56765) | Passed |
+| `TestMigrationRunnerCompatibility` against [b131d3a](https://github.com/rafaelmgr12/storgo/tree/b131d3a) | Passed |
+| The three permission tests that skip themselves as root | Passed as an unprivileged user |
+| `make docker-e2e`, `make docker-e2e-replication`, `make docker-e2e-folder` | **Not run.** No Docker daemon was available. |
 
 ### macOS
 
