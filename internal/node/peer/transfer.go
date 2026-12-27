@@ -58,7 +58,7 @@ func (t Peer) Serve(ctx context.Context, c io.ReadWriter) {
 	switch m.Type {
 	case "catalog":
 		t.serveCatalog(ctx, c, raw)
-	case "folder":
+	case "folder", "folder_unconfirmed":
 		t.serveFolder(ctx, c, raw)
 	case "folder_receipt":
 		t.serveReceipt(ctx, c, raw)

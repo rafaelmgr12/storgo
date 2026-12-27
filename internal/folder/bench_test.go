@@ -26,6 +26,10 @@ func (r linkedRemote) List(ctx context.Context, after string) (Page, error) {
 	return r.source.Page(ctx, after)
 }
 
+func (r linkedRemote) Unconfirmed(ctx context.Context, after string) (Page, error) {
+	return r.source.Unconfirmed(ctx, after)
+}
+
 func (r linkedRemote) Fetch(_ context.Context, e Entry) error {
 	body, size, err := r.from.OpenVerified(e.ObjectID)
 	if err != nil {
