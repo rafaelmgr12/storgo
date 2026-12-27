@@ -19,7 +19,7 @@ func (d *Dest) recover(ctx context.Context, root *os.Root) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if err := removeIncomplete(root, pending.StagedName); err != nil {
+	if err := d.cleanStaging(root, pending.StagedName); err != nil {
 		return fmt.Errorf("%w: %w", errFolder, err)
 	}
 	if pending.StagedName == "" {
@@ -46,8 +46,10 @@ func (d *Dest) recover(ctx context.Context, root *os.Root) error {
 	return nil
 }
 
-// removeIncomplete deletes the copies that never reached the database.
-func removeIncomplete(root *os.Root, keep string) error {
+// cleanStaging deletes every staged file except keep, which the database knows.
+// It stops at a file that may be the only copy of a local edit, which happens
+// when folder.db was lost or restored from an older backup.
+func (d *Dest) cleanStaging(root *os.Root, keep string) error {
 	dir, err := openDir(root, stagingDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -65,14 +67,34 @@ func removeIncomplete(root *os.Root, keep string) error {
 		if err != nil {
 			return err
 		}
-		// Only the pending name can hold something that a user made.
-		if name != keep && info.Mode().IsRegular() {
-			if err := dir.Remove(name); err != nil {
-				return err
-			}
+		if name == keep || !info.Mode().IsRegular() {
+			continue
+		}
+		disposable := strings.HasSuffix(name, partSuffix) || hasOtherName(info) || d.isStored(root, name)
+		if !disposable {
+			return errStagedEdit
+		}
+		if err := dir.Remove(name); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// isStored reports whether the object store has the bytes of a staged file. Any
+// doubt counts as no, because the caller deletes the file.
+func (d *Dest) isStored(root *os.Root, name string) bool {
+	id, err := digestStaged(root, name)
+	if err != nil {
+		return false
+	}
+	object, err := d.objects.Get(id)
+	if err != nil {
+		return false
+	}
+	defer object.Close()
+	got, err := digest(object)
+	return err == nil && got == id
 }
 
 // interrupted works out how far the change of e got. An empty result means
@@ -107,21 +129,5 @@ func (d *Dest) interrupted(root *os.Root, e Entry, pending folderdb.GetPendingRo
 		return saved, nil
 	default:
 		return both, d.keepEdit(root, e, staged, id)
-	}
-}
-
-// cleanStaging deletes every staged file except keep, which the database knows.
-// It stops at a file that may be the only copy of a local edit, which happens
-// when folder.db was lost or restored from an older backup.
-func (d *Dest) cleanStaging(root *os.Root, keep string) error {
-	if name == keep || !info.Mode().IsRegular() {
-		continue
-	}
-	disposable := strings.HasSuffix(name, partSuffix) || hasOtherName(info) || d.isStored(root, name)
-	if !disposable {
-		return errStagedEdit
-	}
-	if err := dir.Remove(name); err != nil {
-		return err
 	}
 }

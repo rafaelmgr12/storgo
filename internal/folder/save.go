@@ -179,6 +179,7 @@ func (d *Dest) stage(ctx context.Context, root *os.Root, e Entry) (_ string, err
 			err = errors.Join(err, root.Remove(part))
 		}
 	}()
+
 	h := sha256.New()
 	r := &reader{ctx: ctx, r: object, left: e.Size}
 	_, err = io.Copy(io.MultiWriter(f, h), r)
@@ -186,6 +187,9 @@ func (d *Dest) stage(ctx context.Context, root *os.Root, e Entry) (_ string, err
 		err = fmt.Errorf("%w: %w", ErrObject, r.err)
 	} else if err == nil && (r.left != 0 || hex.EncodeToString(h.Sum(nil)) != e.ObjectID) {
 		err = ErrObject
+	}
+	if err != nil {
+		return "", errors.Join(err, f.Close())
 	}
 	if err := errors.Join(f.Sync(), f.Close()); err != nil {
 		return "", err

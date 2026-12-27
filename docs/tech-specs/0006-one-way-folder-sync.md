@@ -196,7 +196,11 @@ Use the reasons `disk_full`, `permission`, `path`, `name_taken`, `no_swap`,
 At the start of every cycle, inspect the staging directory. An error can
 interrupt a change as well as a crash can.
 
-- Without a `dest_pending` row, staged files are incomplete copies. Delete them.
+- A copy has the suffix `.part` until it is complete and synced. Delete any
+  leftover `.part` file.
+- Without a `dest_pending` row for it, delete a staged file only if it has
+  another hard link or its bytes are in the object store. Otherwise it may be a
+  local edit from before `folder.db` was lost or restored. Keep it and stop.
 - With a row, the change already happened if the staged file is the same file as
   the destination or conflict copy through a hard link, if it matches
   `previous_id`, or if the destination matches the new object. Record that

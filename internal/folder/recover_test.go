@@ -243,3 +243,15 @@ func TestLostDatabaseKeepsStagedEdit(t *testing.T) {
 		t.Errorf("recover without the staged edit = %v, want nil", err)
 	}
 }
+
+func TestLostDatabaseRemovesDisposableFiles(t *testing.T) {
+	d := newDestTest(t)
+	d.want(d.entry("docs/a.txt", 1, "one"), OutcomeSaved, "")
+	d.crash("changed", "") // Staging holds revision 1, which is also stored.
+	d.write(stagingDir+"/0123456789abcdef"+partSuffix, "tw")
+	d.loseDatabase()
+	if err := d.recoverOnce(); err != nil {
+		t.Fatal(err)
+	}
+	d.wantFiles(map[string]string{"docs/a.txt": "two"})
+}
