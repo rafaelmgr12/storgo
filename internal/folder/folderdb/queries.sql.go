@@ -167,8 +167,17 @@ func (q *Queries) CreateBinding(ctx context.Context, arg CreateBindingParams) er
 	return err
 }
 
+const forgetReceipts = `-- name: ForgetReceipts :exec
+UPDATE source_revisions SET outcome = '', reason = '', confirmed_at = 0 WHERE outcome <> ''
+`
+
+func (q *Queries) ForgetReceipts(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetReceipts)
+	return err
+}
+
 const getBinding = `-- name: GetBinding :one
-SELECT role, root_id, folder_id, seen_folder_id FROM binding WHERE id = 1
+SELECT role, root_id, folder_id, seen_folder_id, receipts_from FROM binding WHERE id = 1
 `
 
 type GetBindingRow struct {
@@ -176,6 +185,7 @@ type GetBindingRow struct {
 	RootID       string
 	FolderID     string
 	SeenFolderID string
+	ReceiptsFrom string
 }
 
 func (q *Queries) GetBinding(ctx context.Context) (GetBindingRow, error) {
@@ -186,6 +196,7 @@ func (q *Queries) GetBinding(ctx context.Context) (GetBindingRow, error) {
 		&i.RootID,
 		&i.FolderID,
 		&i.SeenFolderID,
+		&i.ReceiptsFrom,
 	)
 	return i, err
 }
@@ -612,6 +623,15 @@ func (q *Queries) SetPending(ctx context.Context, arg SetPendingParams) error {
 		arg.PreviousID,
 		arg.StagedName,
 	)
+	return err
+}
+
+const setReceiptsFrom = `-- name: SetReceiptsFrom :exec
+UPDATE binding SET receipts_from = ? WHERE id = 1
+`
+
+func (q *Queries) SetReceiptsFrom(ctx context.Context, receiptsFrom string) error {
+	_, err := q.db.ExecContext(ctx, setReceiptsFrom, receiptsFrom)
 	return err
 }
 

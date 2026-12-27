@@ -57,7 +57,7 @@ func newBenchPair(b *testing.B) benchPair {
 	storeB := store.NewObjectStore(filepath.Join(p.dataB, "storage"))
 	log := slog.New(slog.DiscardHandler)
 	var err error
-	if p.source, err = OpenSource(b.Context(), p.dataA, p.from, storeA, log); err != nil {
+	if p.source, err = OpenSource(b.Context(), p.dataA, p.from, newID(), storeA, log); err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { p.source.Close() })

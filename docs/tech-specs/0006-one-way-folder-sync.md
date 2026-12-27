@@ -95,7 +95,7 @@ with separate migrations and sqlc output.
 
 | Table | Columns |
 | --- | --- |
-| `binding` | One row: `role`, `root_id`, `folder_id`, `seen_folder_id` |
+| `binding` | One row: `role`, `root_id`, `folder_id`, `seen_folder_id`, `receipts_from` |
 | `source_files` | `path` key, `revision`, `object_id`, `size`, `mtime_ns`, `listed`, `problem` |
 | `source_revisions` | `path` and `revision` key, `object_id`, `outcome`, `reason`, `confirmed_at` |
 | `dest_files` | `path` key, `revision`, `object_id`, `delivered_id`, `outcome`, `reason`, `receipt_pending` |
@@ -106,6 +106,13 @@ A creates `folder_id` with its index. B sets it from the first valid page.
 `sync-accept` replaces it and resets every `revision` and `outcome`
 in `dest_files`.
 It keeps `delivered_id`, so local edits are still detected.
+
+A saves `sync_to_id` in `receipts_from`. If the setting names another node at
+startup, A clears every outcome in the same transaction. A receipt from one node
+says nothing about another. The folder ID and revisions stay, so a node that
+already has the files only [sends its receipts again](#7-bs-cycle-and-diagnostics).
+An upgrade from the first schema also clears them, because it did not record the
+sender.
 
 ## 4. Scanning on A
 
@@ -284,6 +291,9 @@ and reasons above and `folder`, `database`, `canceled`, `staged_edit`,
   still read the object, as in v0.5.
 - For a rollback, stop the node and remove the `sync_` settings before starting
   the older binary, which rejects unknown keys. Keep `folder.db` and `.storgo`.
+- A binary without `receipts_from` refuses to open a migrated `folder.db` for
+  either role. To keep folder sync on such a binary, restore a backup of the data
+  directory from before the upgrade.
 - Memory holds one page and one transfer, plus the paths selected in a scan.
   Each cycle makes at least `ceil(N / 256)` page requests for N files, and one
   more for the unconfirmed entries.

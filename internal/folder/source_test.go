@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/folder/folderdb"
+	"github.com/rafaelmgr12/storgo/internal/sqlitedb"
 )
 
 func TestPageCoversEveryListedEntryOnce(t *testing.T) {
@@ -150,6 +151,73 @@ func (s *sourceTest) revision(name string, n int64) folderdb.SourceRevision {
 		s.t.Fatal(err)
 	}
 	return row
+}
+
+func TestNewDestinationStartsWithoutReceipts(t *testing.T) {
+	s := newSourceTest(t)
+	s.write("a", "one")
+	s.run()
+	s.write("a", "two")
+	s.run()
+	s.confirm("a", OutcomeSaved, "")
+	s.reopen()
+	s.run()
+	if st := s.status(); !st.AllSaved {
+		t.Fatalf("status with the same destination = %+v, want everything saved", st)
+	}
+
+	s.dest = newID()
+	s.reopen()
+	s.run()
+	st := s.status()
+	if f := st.Files[0]; st.AllSaved || f.State != stateWaiting || f.Revision != 2 || f.SavedRevision != 0 || f.SavedAt != nil {
+		t.Errorf("status with a new destination = %+v, want revision 2 waiting", st)
+	}
+	// An old outcome would also have hidden that the new destination is blocked.
+	s.confirm("a", OutcomeBlocked, reasonDiskFull)
+	if f := s.status().Files[0]; f.State != OutcomeBlocked {
+		t.Errorf("file = %+v, want it blocked", f)
+	}
+}
+
+// Version 1 did not record who sent a receipt, so none can be trusted.
+func TestUpgradeForgetsReceiptsOfUnknownNode(t *testing.T) {
+	s := newSourceTest(t)
+	s.Close()
+	path := filepath.Join(s.data, "folder.db")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlitedb.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := migrations.ReadFile("migrations/0001_folder.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folderID, id := newID(), idOf("one")
+	if _, err := db.Exec(string(first) + "PRAGMA user_version = 1;"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO binding VALUES (1, 'source', ?, ?, '')`, s.state.rootID, folderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO source_files VALUES ('a', 3, ?, 3, 0, 1, '')`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO source_revisions VALUES ('a', 3, ?, 'saved', '', 100)`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s.reopen()
+	st := s.status()
+	if len(st.Files) != 1 || st.FolderID != folderID || st.Files[0].Revision != 3 || st.Files[0].State != stateWaiting {
+		t.Errorf("status after the upgrade = %+v, want the same folder with revision 3 waiting", st)
+	}
 }
 
 func TestConfirmKeepsFinalOutcome(t *testing.T) {
