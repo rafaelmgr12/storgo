@@ -46,15 +46,17 @@ histories and generated packages unchanged. Use test-only SQL for failures.
 
 ### 2. Test the gap between migration and role startup
 
-- [ ] Stop after migration commits, before A records `sync_to_id`. Restart
+[Role recovery tests](../../internal/folder/upgrade_test.go)
+
+- [x] Stop after migration commits, before A records `sync_to_id`. Restart
   with the same configuration. No old receipt can make `all_saved` true.
   Preserve folder ID, paths, objects and revisions. Check that cleared
   outcomes have no reason or confirmation time.
-- [ ] Inject a failure between clearing outcomes and saving the receiver.
+- [x] Inject a failure between clearing outcomes and saving the receiver.
   Verify both changes roll back together while the schema remains at 2.
   Retry, receive a new confirmation and reopen with that same receiver.
   Its confirmation time must survive.
-- [ ] Upgrade B with a pending receipt, a pending delivery and matching
+- [x] Upgrade B with a pending receipt, a pending delivery and matching
   staged bytes. Preserve these until [normal recovery](../../internal/folder/recover.go).
   After two cycles verify the delivered file, local edit and receipts.
 
