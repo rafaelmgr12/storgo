@@ -25,6 +25,11 @@ func (r folderRemote) List(ctx context.Context, after string) (folder.Page, erro
 	return p, folderError(err)
 }
 
+func (r folderRemote) Unconfirmed(ctx context.Context, after string) (folder.Page, error) {
+	p, err := r.peer.UnconfirmedPage(ctx, r.addr, r.expected, after)
+	return p, folderError(err)
+}
+
 func (r folderRemote) Fetch(ctx context.Context, e folder.Entry) error {
 	return folderError(r.peer.FetchSized(ctx, r.addr, e.ObjectID, r.expected, e.Size))
 }

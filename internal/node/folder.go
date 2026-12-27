@@ -108,7 +108,7 @@ func (n *Node) openFolder(ctx context.Context, opts Options) error {
 	switch {
 	case opts.SyncSource != "":
 		n.folder.toID = opts.SyncToID
-		n.folder.source, err = folder.OpenSource(ctx, n.root, opts.SyncSource, n.store, opts.Logger)
+		n.folder.source, err = folder.OpenSource(ctx, n.root, opts.SyncSource, opts.SyncToID, n.store, opts.Logger)
 	case opts.SyncDest != "":
 		remote := pull.Folder(opts.SyncFrom, opts.SyncFromID, n.transfers())
 		n.folder.dest, err = folder.OpenDest(ctx, n.root, opts.SyncDest, n.store, remote, opts.Logger)

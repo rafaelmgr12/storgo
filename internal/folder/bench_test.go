@@ -26,6 +26,10 @@ func (r linkedRemote) List(ctx context.Context, after string) (Page, error) {
 	return r.source.Page(ctx, after)
 }
 
+func (r linkedRemote) Unconfirmed(ctx context.Context, after string) (Page, error) {
+	return r.source.Unconfirmed(ctx, after)
+}
+
 func (r linkedRemote) Fetch(_ context.Context, e Entry) error {
 	body, size, err := r.from.OpenVerified(e.ObjectID)
 	if err != nil {
@@ -53,7 +57,7 @@ func newBenchPair(b *testing.B) benchPair {
 	storeB := store.NewObjectStore(filepath.Join(p.dataB, "storage"))
 	log := slog.New(slog.DiscardHandler)
 	var err error
-	if p.source, err = OpenSource(b.Context(), p.dataA, p.from, storeA, log); err != nil {
+	if p.source, err = OpenSource(b.Context(), p.dataA, p.from, newID(), storeA, log); err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { p.source.Close() })

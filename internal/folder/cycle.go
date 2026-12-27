@@ -147,8 +147,46 @@ func (d *Dest) pull(ctx context.Context, s *cycleSummary) error {
 	}
 	if !resent {
 		s.record("receipt")
+		return nil
 	}
-	return nil
+	return d.reconfirm(ctx, s)
+}
+
+// reconfirm repeats the receipts that the source accepted before but no longer
+// has, for example after its data was restored from an older backup.
+func (d *Dest) reconfirm(ctx context.Context, s *cycleSummary) error {
+	for after := ""; ; {
+		p, err := d.remote.Unconfirmed(ctx, after)
+		if errors.Is(err, ErrUnavailable) {
+			return nil // An older source has no such list.
+		}
+		if err != nil {
+			return &remoteError{err}
+		}
+		if err := d.observe(ctx, p.FolderID); err != nil {
+			return err
+		}
+		for _, e := range p.Entries {
+			row, err := d.state.queries.GetDestFile(ctx, e.Path)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			// A pending receipt already failed in this cycle.
+			if row.Revision != e.Revision || row.ObjectID != e.ObjectID || row.Outcome == "" || row.ReceiptPending {
+				continue
+			}
+			switch err := d.send(ctx, p.FolderID, row, s); {
+			case errors.Is(err, errReceipt):
+				s.record("receipt")
+				return nil
+			case err != nil:
+				return err
+			}
+		}
+		if after = p.Next; after == "" {
+			return nil
+		}
+	}
 }
 
 // observe binds the first folder ID and rejects any other one later. It

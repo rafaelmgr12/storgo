@@ -34,6 +34,11 @@ func (s *folderStub) Page(_ context.Context, after string) (folder.Page, error) 
 	return s.page, s.err
 }
 
+func (s *folderStub) Unconfirmed(_ context.Context, after string) (folder.Page, error) {
+	s.after = "unconfirmed " + after
+	return s.page, s.err
+}
+
 func (s *folderStub) Confirm(_ context.Context, r folder.Receipt) error {
 	s.receipts = append(s.receipts, r)
 	return s.err
@@ -71,6 +76,7 @@ func TestFolderRequest(t *testing.T) {
 	for _, tt := range []struct{ name, request, want, after string }{
 		{"first page", request(""), page, ""},
 		{"next page", request(`,"after":"docs/a.pdf"`), page, "docs/a.pdf"},
+		{"unconfirmed", strings.Replace(request(`,"after":"a"`), `"folder"`, `"folder_unconfirmed"`, 1), page, "unconfirmed a"},
 		{"other node", strings.Replace(request(""), "b", "d", 1), errorReply("folder unavailable"), ""},
 		{"missing node", `{"type":"folder"}`, errorReply("folder unavailable"), ""},
 		{"empty cursor", request(`,"after":""`), errorReply("invalid cursor"), ""},
