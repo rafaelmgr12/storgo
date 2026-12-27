@@ -18,8 +18,8 @@ with two code PRs. Keep the test cases for each change in its own PR.
 
 ### 1. Load the original SQL through golang-migrate
 
-- [ ] Pin v4.20.1, review module selection and run the vulnerability check.
-- [ ] Adapt the embedded histories in `internal/sqlitedb` to the library's
+- [x] Pin v4.20.1, review module selection and run the vulnerability check.
+- [x] Adapt the embedded histories in `internal/sqlitedb` to the library's
   forward source. Keep original paths in diagnostics and reject invalid
   numbering. Exercise discovery, exact bytes, absent files and the
   absence of down migrations. Leave published files and sqlc untouched.
