@@ -1,0 +1,14 @@
+# Replace both /data mounts with disposable, project-scoped volumes.
+services:
+  node-a:
+    user: storgo
+    volumes:
+      - node-a-data:/data
+  node-b:
+    user: storgo
+    volumes:
+      - node-b-data:/data
+
+volumes:
+  node-a-data:
+  node-b-data:

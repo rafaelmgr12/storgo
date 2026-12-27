@@ -13,7 +13,7 @@ export API DATA HTTP P2P FILE ID PEER BODY
 .PHONY: help deps build daemon serve put get replicate fetch reconcile health ready metrics
 .PHONY: sqlc-version sqlc-generate sqlc-check
 .PHONY: fmt vet lint vuln test race check coverage bench bench-store bench-node agents-check clean
-.PHONY: docker-build docker-e2e docker-e2e-replication docker-e2e-folder up up-replication down logs ps
+.PHONY: local-data docker-build docker-e2e docker-e2e-replication docker-e2e-folder up up-replication down logs ps
 
 help: ## List commands
 	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' Makefile
@@ -114,13 +114,19 @@ docker-e2e-folder: ## Test one-way folder sync in an isolated Compose project
 	@bash scripts/docker-e2e-folder.sh
 	@echo "Docker folder E2E passed"
 
+local-data:
+	@umask 077 && mkdir -p .local-data/node-a .local-data/node-b
+
+up up-replication: export STORGO_COMPOSE_USER ?= $(shell id -u):$(shell id -g)
+up up-replication: local-data
+
 up: config.yaml ## Build and start both Compose nodes in the background
 	docker compose up --build -d
 
 up-replication: config.yaml ## Start A as publisher and B as automatic puller
 	@bash scripts/up-replication.sh
 
-down: ## Stop Compose nodes and keep volumes
+down: ## Stop Compose nodes and keep local data
 	docker compose down
 
 logs: ## Follow Compose logs

@@ -14,7 +14,12 @@ needs access to the Docker base images.
 
 Compose stores node data in `.local-data/node-a` and `.local-data/node-b`
 under the repository root. Existing data in the former named volumes is not
-migrated or removed automatically; the new directories start empty.
+migrated or removed automatically. The new directories start empty.
+Both Make targets create the directories before starting Compose and
+run the nodes as your user and group. Run Make as a regular user.
+For a rootless daemon that maps container UID 0 to your account, set
+`STORGO_COMPOSE_USER=0:0` for these targets. Keep the default host IDs
+when using a rootful daemon.
 
 HTTP and P2P have no authentication or TLS. Keep HTTP on loopback and
 the P2P ports inside the trusted Compose network.
@@ -29,7 +34,9 @@ make docker-e2e
 ```
 
 The test uses dynamically assigned loopback ports, so it can run alongside
-the manual setup. It waits for readiness and checks both node identities.
+the manual setup. All three test scripts use [a Compose override](../compose.e2e.yaml)
+to keep test data in disposable volumes outside `.local-data/`.
+The manual test waits for readiness and checks both node identities.
 It then:
 
 1. Uploads binary data to A, checks the returned SHA-256 and verifies that
@@ -135,11 +142,12 @@ HTTP URL below or in the REST Client file. The P2P addresses stay the same.
 `make up` and `make up-replication` copy the root `config.yaml` into the image
 used by both nodes, creating it from [the sample](../config.yaml.example) if it
 is missing. Edit it and run `make up` again to apply a change. Before running
-`docker compose` directly, create the file yourself.
+`docker compose` directly, run `make config.yaml local-data` and export
+`STORGO_COMPOSE_USER="$(id -u):$(id -g)"` for the bind mounts.
 
 The image sets `STORGO_DATA_DIR`, `STORGO_HTTP_ADDR` and `STORGO_P2P_ADDR`, so
 `data`, `http` and `p2p` from the file apply only outside Docker. A container
-must store data in its volume and listen beyond its own loopback. For a setting
+must store data under `/data` and listen beyond its own loopback. For a setting
 that differs between nodes, use `environment` in the Compose file.
 
 ## VS Code REST Client

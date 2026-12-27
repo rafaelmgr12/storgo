@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared setup and cleanup for the two isolated Docker test scripts.
+# Shared setup and cleanup for the isolated Docker test scripts.
 
 for tool in docker curl jq cmp; do
     command -v "$tool" >/dev/null || { echo "Missing command: $tool" >&2; exit 1; }
@@ -18,8 +18,10 @@ export STORGO_NODE_A_PORT=0 STORGO_NODE_B_PORT=0
 # Keep the developer's config.yaml out of the tests.
 export STORGO_BUILD_CONFIG=config.yaml.example
 
+test_files=(-f compose.yaml -f compose.e2e.yaml)
+
 compose() {
-    docker compose -f compose.yaml -p "$project" "$@"
+    docker compose "${test_files[@]}" -p "$project" "$@"
 }
 
 cleanup() {
