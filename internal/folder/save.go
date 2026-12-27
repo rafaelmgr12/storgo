@@ -20,6 +20,9 @@ const (
 	stagingDir = stateDir + "/staging"
 	// maxCompares bounds the work on a file that keeps changing.
 	maxCompares = 3
+	// partSuffix marks a copy that is still being written. Only B creates such
+	// files, so recovery can delete them without looking inside.
+	partSuffix = ".part"
 )
 
 var (
@@ -166,13 +169,14 @@ func (d *Dest) stage(ctx context.Context, root *os.Root, e Entry) (_ string, err
 		return "", err
 	}
 	staged := stagingDir + "/" + newID()[:16]
-	f, err := root.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	part := staged + partSuffix
+	f, err := root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return "", err
 	}
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, root.Remove(staged))
+			err = errors.Join(err, root.Remove(part))
 		}
 	}()
 
@@ -187,7 +191,10 @@ func (d *Dest) stage(ctx context.Context, root *os.Root, e Entry) (_ string, err
 	if err != nil {
 		return "", errors.Join(err, f.Close())
 	}
-	return staged, errors.Join(f.Sync(), f.Close())
+	if err := errors.Join(f.Sync(), f.Close()); err != nil {
+		return "", err
+	}
+	return staged, root.Rename(part, staged)
 }
 
 // inspect returns the digest and mode of a regular file. The digest is empty
