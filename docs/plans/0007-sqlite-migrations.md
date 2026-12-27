@@ -24,21 +24,23 @@ to verify that `folder.db` reaches version 2 while `catalog.db` stays at 1.
 | [Cycle tests](../../internal/folder/cycle_test.go) | B repeats matching receipts across pages and retries after a failed confirmation. |
 | [Process tests](../../cmd/storgod/folder_test.go) | `TestRestoredSourceGetsItsReceiptsAgain` and `TestNewDestinationMustConfirmEveryFile` cover backup restoration and changing receivers. |
 
-## Proposed work after approval
+## Implementation steps
 
 Use one test PR per step and disposable directories. Keep both shipped
 histories and generated packages unchanged. Use test-only SQL for failures.
 
 ### 1. Verify the migration boundary
 
-- [ ] Start with a populated version 1 catalog and separate source and
+[Upgrade tests](../../internal/sqlitedb/upgrade_test.go)
+
+- [x] Start with a populated version 1 catalog and separate source and
   destination fixtures built from [folder version 1](../../internal/folder/migrations/0001_folder.sql).
   Run `sqlitedb.Migrate` alone. Compare ordered definitions and rows.
   Only the folder schema and its version advance. The new column is empty.
   Existing source outcomes remain until the source opens.
-- [ ] Swap the histories on version 1 copies. Reject each foreign schema
+- [x] Swap the histories on version 1 copies. Reject each foreign schema
   without changing rows or versions.
-- [ ] Append a failing test step after 0002. Verify rollback removes the
+- [x] Append a failing test step after 0002. Verify rollback removes the
   new column and preserves version 1 and its rows. Repeat with cancellation
   and a subprocess exit before commit. Retry the shipped upgrade.
 
