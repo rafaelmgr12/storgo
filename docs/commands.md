@@ -80,6 +80,12 @@ embeds the SQL files and applies pending versions at publisher startup.
 `queries.sql` and generated `folderdb`. Generated Go files are committed so
 normal builds, Docker and tests need only the existing Go dependencies.
 
+[golang-migrate](tech-specs/0008-golang-migrate.md) runs forward steps
+inside a single SQLite transaction per database. The daemon supplies
+virtual `.up.sql` names. Keep the original filenames below. Use the daemon
+for upgrades. Running the standalone SQLite driver on these files would
+add metadata that the schema check rejects.
+
 For catalog changes, install [sqlc v1.31.1](https://github.com/sqlc-dev/sqlc/releases/tag/v1.31.1)
 on your PATH or pass `SQLC=/path/to/sqlc` to Make.
 

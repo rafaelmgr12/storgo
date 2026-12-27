@@ -26,19 +26,25 @@ with two code PRs. Keep the test cases for each change in its own PR.
 
 ### 2. Replace the execution loop
 
-- [ ] Run pending steps through one library instance per upgrade. Keep
+- [x] Run pending steps through one library instance per upgrade. Keep
   schema replay, a single transaction, context cancellation and one
   version write. Remove the previous pending-step loop.
-- [ ] Verify a missing body cannot silently advance a version. Check
+- [x] Verify a missing body cannot silently advance a version. Check
   rollback after earlier successful steps, retry, no-op reopen and
   compatibility with the prior schema 2 binary. Record the production
   line delta including the driver. Update the developer guide.
+
+The [entry point](../../internal/sqlitedb/migrate.go), [source](../../internal/sqlitedb/source.go)
+and [driver](../../internal/sqlitedb/batch.go) total 231 lines against 90
+in the original runner. The net cost is 141 lines including comments
+and blank lines. The SQLite pool and the two callers are unchanged.
 
 ## Acceptance checks
 
 Run the [repository checks](../../.agents/skills/verify-change/SKILL.md)
 on each code PR and the [binary matrix](0007-sqlite-migrations.md#verification-and-rollback)
-on the candidate. Use disposable roots for every case.
+on the candidate. Set `$previous` to the absolute path of a daemon built
+from the baseline above. Use disposable roots for every case.
 
 ```sh
 tmp=$(mktemp -d)
@@ -50,6 +56,8 @@ make check
 make vuln
 go test -race -count=3 ./internal/sqlitedb/...
 CGO_ENABLED=0 go build -o "$tmp/storgod" ./cmd/storgod
+STORGO_PREVIOUS_RUNNER_BIN="$previous" STORGO_CANDIDATE_BIN="$tmp/storgod" \
+  go test -count=1 -v ./cmd/storgod -run '^TestMigrationRunnerCompatibility$'
 ```
 
 - Fresh databases reach catalog 1 and folder 2. The ordered definitions

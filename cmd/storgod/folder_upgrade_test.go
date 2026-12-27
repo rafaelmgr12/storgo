@@ -61,7 +61,7 @@ func (p *folderPair) destOptions() []string {
 
 // Run one cycle against the running source, then stop both nodes before
 // checking their databases or changing binaries.
-func (p *folderPair) upgradeCycle(bin, folderID, state string) {
+func (p *folderPair) upgradeCycle(bin, folderID, state string) folder.Status {
 	p.t.Helper()
 	t := p.t
 	finished := func(s folder.Status) bool { return s.ScannedAt != nil }
@@ -78,6 +78,7 @@ func (p *folderPair) upgradeCycle(bin, folderID, state string) {
 	p.b.stop(t)
 	p.a.stop(t)
 	wantFolder(t, p.dirB, map[string][]byte{"a": []byte("one")})
+	return a
 }
 
 func TestFolderUpgradeCompatibility(t *testing.T) {
@@ -213,4 +214,55 @@ func TestUnsupportedFolderLeavesCatalogReadyForRetry(t *testing.T) {
 	p.a.stop(t)
 	checkDatabase(t, catalog, 1, empty, "0")
 	checkDatabase(t, path, 2, "SELECT folder_id FROM binding", id)
+}
+
+// Both binaries support folder schema 2. Reopening with the previous runner
+// must work even when the new runner created the databases.
+func TestMigrationRunnerCompatibility(t *testing.T) {
+	old, candidate := os.Getenv("STORGO_PREVIOUS_RUNNER_BIN"), os.Getenv("STORGO_CANDIDATE_BIN")
+	if old == "" {
+		t.Skip("set STORGO_PREVIOUS_RUNNER_BIN and STORGO_CANDIDATE_BIN")
+	}
+	if candidate == "" {
+		t.Fatal("STORGO_CANDIDATE_BIN is required")
+	}
+	for _, tc := range []struct {
+		name string
+		bins []string
+	}{
+		{"existing files", []string{old, candidate, old}},
+		{"new files", []string{candidate, old, candidate}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newFolderPair(t)
+			write(t, p.dirA, "a", []byte("one"))
+			data := []byte("catalog only")
+			id := fmt.Sprintf("%x", sha256.Sum256(data))
+			var folderID string
+			var savedAt time.Time
+			for i, bin := range tc.bins {
+				p.a = startWithOptions(t, bin, p.rootA, io.Discard, "STORGO_PUBLISH_CATALOG=true",
+					"STORGO_SYNC_SOURCE="+p.dirA, "STORGO_SYNC_TO_ID="+p.idB)
+				a := p.waitFor(p.a, "a scan", func(st folder.Status) bool { return st.ScannedAt != nil })
+				if i == 0 {
+					folderID = a.FolderID
+					p.a.request(t, "POST", "/objects", data, 201)
+					p.a.request(t, "PUT", "/catalog/"+id, nil, 200)
+				} else if !a.AllSaved || len(a.Files) != 1 || a.Files[0].SavedAt == nil || !a.Files[0].SavedAt.Equal(savedAt) {
+					t.Fatalf("before restarting B, source = %+v, want receipt from %v", a, savedAt)
+				}
+				st := p.upgradeCycle(bin, folderID, "saved")
+				at := st.Files[0].SavedAt
+				if at == nil || at.IsZero() || i > 0 && !at.Equal(savedAt) {
+					t.Fatalf("receipt after cycle %d = %v, want original confirmation", i+1, at)
+				}
+				savedAt = *at
+				checkDatabase(t, filepath.Join(p.rootA, "catalog.db"), 1,
+					"SELECT group_concat(object_id || ':' || available) FROM shared_objects", id+":1")
+				checkDatabase(t, filepath.Join(p.rootB, "folder.db"), 2, "SELECT folder_id FROM binding", folderID)
+				checkDatabase(t, filepath.Join(p.rootA, "folder.db"), 2,
+					"SELECT folder_id || receipts_from FROM binding", folderID+p.idB)
+			}
+		})
+	}
 }

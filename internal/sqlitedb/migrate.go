@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+
+	"github.com/golang-migrate/migrate/v4"
 )
 
 // Migrate applies the pending migrations/*.sql files and advances user_version
@@ -15,12 +17,6 @@ func Migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 	if err != nil {
 		return err
 	}
-	src, err := migrationSource(files, paths)
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -35,34 +31,7 @@ func Migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 		return fmt.Errorf("unsupported schema (version %d)", version)
 	}
 
-	// Replay against an empty database to detect schema drift both before
-	// and after upgrading. No user data is copied into the reference.
-	reference, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		return err
-	}
-	defer reference.Close()
-	reference.SetMaxOpenConns(1)
-	for i, path := range paths {
-		if i == version {
-			if err := checkSchema(ctx, tx, reference); err != nil {
-				return err
-			}
-		}
-		body, err := readStep(src, i+1)
-		if err != nil {
-			return err
-		}
-		if _, err := reference.ExecContext(ctx, body); err != nil {
-			return fmt.Errorf("validate %s: %w", path, err)
-		}
-		if i >= version {
-			if _, err := tx.ExecContext(ctx, body); err != nil {
-				return fmt.Errorf("apply %s: %w", path, err)
-			}
-		}
-	}
-	if err := checkSchema(ctx, tx, reference); err != nil {
+	if err := upgrade(ctx, tx, files, paths, version); err != nil {
 		return err
 	}
 	if version < len(paths) {
@@ -71,6 +40,73 @@ func Migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 		}
 	}
 	return tx.Commit()
+}
+
+func upgrade(ctx context.Context, tx *sql.Tx, files fs.FS, paths []string, version int) (err error) {
+	reference, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, reference.Close()) }()
+	reference.SetMaxOpenConns(1)
+	replay := func(v int, body string) error {
+		if _, err := reference.ExecContext(ctx, body); err != nil {
+			return fmt.Errorf("validate %s: %w", paths[v-1], err)
+		}
+		return nil
+	}
+	apply := func(v int, body string) error {
+		if err := replay(v, body); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, body); err != nil {
+			return fmt.Errorf("apply %s: %w", paths[v-1], err)
+		}
+		return nil
+	}
+
+	driver := &batchDriver{version: version, apply: apply}
+	src, err := migrationSource(files, paths)
+	if err != nil {
+		return err
+	}
+	engine, err := migrate.NewWithInstance("embedded", src, "storgo", driver)
+	if err != nil {
+		return errors.Join(err, src.Close(), driver.Close())
+	}
+	defer func() {
+		sourceErr, driverErr := engine.Close()
+		err = errors.Join(err, sourceErr, driverErr)
+	}()
+
+	// Rebuild the installed schema without reapplying data changes.
+	for i := range version {
+		body, err := readStep(src, i+1)
+		if err != nil {
+			return err
+		}
+		if err := replay(i+1, body); err != nil {
+			return err
+		}
+	}
+	if err := checkSchema(ctx, tx, reference); err != nil {
+		return err
+	}
+	if version == len(paths) {
+		return nil
+	}
+
+	// Limit the library to one reader at a time. Up can leave future
+	// migration buffers waiting for a consumer after a failed step.
+	for _, path := range paths[version:] {
+		if err := engine.Steps(1); err != nil {
+			return fmt.Errorf("migrate %s: %w", path, err)
+		}
+	}
+	if driver.dirty || driver.version != len(paths) {
+		return fmt.Errorf("incomplete migration at version %d", driver.version)
+	}
+	return checkSchema(ctx, tx, reference)
 }
 
 func checkSchema(ctx context.Context, tx *sql.Tx, reference *sql.DB) error {
