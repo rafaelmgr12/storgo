@@ -95,7 +95,7 @@ with separate migrations and sqlc output.
 
 | Table | Columns |
 | --- | --- |
-| `binding` | One row: `role`, `root_id`, `folder_id`, `seen_folder_id` |
+| `binding` | One row: `role`, `root_id`, `folder_id`, `seen_folder_id`, `receipts_from` |
 | `source_files` | `path` key, `revision`, `object_id`, `size`, `mtime_ns`, `listed`, `problem` |
 | `source_revisions` | `path` and `revision` key, `object_id`, `outcome`, `reason`, `confirmed_at` |
 | `dest_files` | `path` key, `revision`, `object_id`, `delivered_id`, `outcome`, `reason`, `receipt_pending` |
@@ -106,6 +106,13 @@ A creates `folder_id` with its index. B sets it from the first valid page.
 `sync-accept` replaces it and resets every `revision` and `outcome`
 in `dest_files`.
 It keeps `delivered_id`, so local edits are still detected.
+
+A saves `sync_to_id` in `receipts_from`. If the setting names another node at
+startup, A clears every outcome in the same transaction. A receipt from one node
+says nothing about another. The folder ID and revisions stay, so a node that
+already has the files only [sends its receipts again](#7-bs-cycle-and-diagnostics).
+An upgrade from the first schema also clears them, because it did not record the
+sender.
 
 ## 4. Scanning on A
 
@@ -196,7 +203,11 @@ Use the reasons `disk_full`, `permission`, `path`, `name_taken`, `no_swap`,
 At the start of every cycle, inspect the staging directory. An error can
 interrupt a change as well as a crash can.
 
-- Without a `dest_pending` row, staged files are incomplete copies. Delete them.
+- A copy has the suffix `.part` until it is complete and synced. Delete any
+  leftover `.part` file.
+- Without a `dest_pending` row for it, delete a staged file only if it has
+  another hard link or its bytes are in the object store. Otherwise it may be a
+  local edit from before `folder.db` was lost or restored. Keep it and stop.
 - With a row, the change already happened if the staged file is the same file as
   the destination or conflict copy through a hard link, if it matches
   `previous_id`, or if the destination matches the new object. Record that
@@ -218,6 +229,7 @@ IDs are shortened here.
 ```jsonl
 {"type":"folder","node_id":"bbbb","after":"docs/a.pdf"}
 {"type":"folder_page","node_id":"aaaa","folder_id":"ffff","entries":[{"path":"docs/b.pdf","revision":3,"object_id":"cccc","size":120}],"next_cursor":null}
+{"type":"folder_unconfirmed","node_id":"bbbb","after":"docs/a.pdf"}
 {"type":"folder_receipt","node_id":"bbbb","folder_id":"ffff","path":"docs/b.pdf","revision":3,"object_id":"cccc","outcome":"saved","reason":""}
 {"type":"folder_receipt_ok","node_id":"aaaa"}
 {"type":"error","error":"folder unavailable"}
@@ -226,6 +238,9 @@ IDs are shortened here.
 - Omit `after` on the first page. List at most 256 entries with `listed` 1, in
   increasing byte order. The cursor is the last path of a full page if more
   entries exist, otherwise null.
+- `folder_unconfirmed` takes the same fields and gets the same reply. It lists
+  only entries whose current revision has no outcome or is `blocked`. An older A
+  answers `unknown request`, and B then skips this step.
 - Encode pages without HTML escaping. A path then grows at most twofold, so a
   full page stays below the 1 MiB frame limit.
 - A answers `folder unavailable` if the role is off or `node_id` is not
@@ -251,7 +266,13 @@ Run a cycle at startup and 30 seconds after each cycle ends. Send pending
 receipts first, then read the pages and send each new receipt after its commit.
 Clear `receipt_pending` only after A's answer. A failed receipt does not stop
 later files. If A cannot be reached while B resends, leave the rest for the next
-cycle and go on to the pages. Send a `blocked` receipt only when its reason changes.
+cycle and go on to the pages. Handling a file again makes a new `blocked`
+receipt only if the reason changed.
+
+After the last page, ask A for its unconfirmed entries. If B already handled the
+same revision and object, send its receipt again, even if A acknowledged it
+before. A loses receipts when its data is restored from an older backup. This
+also repeats matching `blocked` receipts on each cycle, which change nothing.
 
 Stop the cycle on a node ID or folder ID mismatch. For a changed folder ID,
 save it in `seen_folder_id` and wait for `sync-accept`. For a revision that
@@ -274,8 +295,12 @@ and reasons above and `folder`, `database`, `canceled`, `staged_edit`,
   still read the object, as in v0.5.
 - For a rollback, stop the node and remove the `sync_` settings before starting
   the older binary, which rejects unknown keys. Keep `folder.db` and `.storgo`.
+- A binary without `receipts_from` refuses to open a migrated `folder.db` for
+  either role. To keep folder sync on such a binary, restore a backup of the data
+  directory from before the upgrade.
 - Memory holds one page and one transfer, plus the paths selected in a scan.
-  Each cycle makes at least `ceil(N / 256)` page requests for N files.
+  Each cycle makes at least `ceil(N / 256)` page requests for N files, and one
+  more for the unconfirmed entries.
 - The [trust boundary](../rfcs/0006-one-way-folder-sync.md#trust-boundary)
   applies. Node ID checks catch mistakes and do not stop an attacker.
 

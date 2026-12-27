@@ -36,13 +36,14 @@ type sourceTest struct {
 	t       *testing.T
 	data    string
 	dir     string
+	dest    string
 	objects *hookedObjects
 }
 
 func newSourceTest(t *testing.T) *sourceTest {
 	t.Helper()
 	data := t.TempDir()
-	s := &sourceTest{t: t, data: data, dir: t.TempDir(),
+	s := &sourceTest{t: t, data: data, dir: t.TempDir(), dest: newID(),
 		objects: &hookedObjects{ObjectStore: store.NewObjectStore(filepath.Join(data, "storage"))}}
 	s.reopen()
 	t.Cleanup(func() { s.Close() })
@@ -54,7 +55,7 @@ func (s *sourceTest) reopen() {
 	if s.Source != nil {
 		s.Close()
 	}
-	source, err := OpenSource(s.t.Context(), s.data, s.dir, s.objects, slog.New(slog.DiscardHandler))
+	source, err := OpenSource(s.t.Context(), s.data, s.dir, s.dest, s.objects, slog.New(slog.DiscardHandler))
 	if err != nil {
 		s.t.Fatal(err)
 	}

@@ -28,6 +28,9 @@ var (
 // Remote talks to the source. It validates identities and complete pages.
 type Remote interface {
 	List(ctx context.Context, after string) (Page, error)
+	// Unconfirmed lists the entries without a final outcome on the source. It
+	// returns ErrUnavailable if the source is too old to answer.
+	Unconfirmed(ctx context.Context, after string) (Page, error)
 	// Fetch stores the verified object of e in the local object store.
 	Fetch(ctx context.Context, e Entry) error
 	// Confirm returns nil only after the source committed r.

@@ -57,12 +57,17 @@ type Source struct {
 	completed time.Time // Start of the last scan that finished.
 }
 
-// OpenSource binds the folder at path to <data>/folder.db. Start Run once and
-// wait for it before calling Close.
-func OpenSource(ctx context.Context, data, path string, objects SourceObjects, log *slog.Logger) (*Source, error) {
+// OpenSource binds the folder at path to <data>/folder.db. Receipts count only
+// for the node dest, so a new one starts without any. Start Run once and wait
+// for it before calling Close.
+func OpenSource(ctx context.Context, data, path, dest string, objects SourceObjects, log *slog.Logger) (*Source, error) {
 	s, err := openState(ctx, data, path, RoleSource)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.acceptReceiptsFrom(ctx, dest); err != nil {
+		s.close()
+		return nil, fmt.Errorf("set folder destination: %w", err)
 	}
 	if log == nil {
 		log = slog.Default()
