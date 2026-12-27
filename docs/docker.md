@@ -6,11 +6,15 @@ needs access to the Docker base images.
 
 | Goal | Command | What happens to the data |
 | --- | --- | --- |
-| Try automatic replication | `make up-replication` and [replication.http](replication.http) | Reuses the same volumes and enables A's catalog and B's pull. |
+| Try automatic replication | `make up-replication` and [replication.http](replication.http) | Reuses the same local data directories and enables A's catalog and B's pull. |
 | Check automatic recovery | `make docker-e2e-replication` | Uses disposable volumes in an isolated project. |
 | Check [one-way folder sync](v0.6.md) | `make docker-e2e-folder` | Uses disposable volumes in an isolated project. |
 | Check manual transfers | `make docker-e2e` | Uses a separate Compose project and removes its temporary volumes on exit. |
-| Explore requests in [VS Code](#vs-code-rest-client) or with [curl](#curl-walkthrough) | `make up` | Keeps both nodes running. `make down` stops them and preserves their volumes. |
+| Explore requests in [VS Code](#vs-code-rest-client) or with [curl](#curl-walkthrough) | `make up` | Keeps both nodes running. `make down` stops them and preserves `.local-data/`. |
+
+Compose stores node data in `.local-data/node-a` and `.local-data/node-b`
+under the repository root. Existing data in the former named volumes is not
+migrated or removed automatically; the new directories start empty.
 
 HTTP and P2P have no authentication or TLS. Keep HTTP on loopback and
 the P2P ports inside the trusted Compose network.
@@ -58,7 +62,7 @@ it makes B's folder read-only, expects `blocked` and restores access.
 
 Run `make up-replication` from the repository root with Bash, GNU Make
 and Docker Compose v2. You can switch from a running `make up` project.
-Both commands use the same named volumes. Switching modes may recreate
+Both commands use the same local data directories. Switching modes may recreate
 containers. Finish any active transfers first. **Previously selected objects
 become visible again when A resumes publication.**
 
@@ -82,7 +86,7 @@ project. For separate machines, [verify the source ID independently](v0.5.md).
 5. Send DELETE only after B returns 200. B should still serve the copy.
    Removing an ID from the catalog leaves it readable by peers that know it.
 
-**Already uploaded a file?** Keep the original data volumes. Use the object
+**Already uploaded a file?** Keep the local data directories. Use the object
 `id` returned by the upload in place of `OBJECT_ID` below. The `node_id`
 from `/health` identifies a node, not a file.
 
@@ -98,11 +102,11 @@ GET http://127.0.0.1:8081/objects/OBJECT_ID
 | PUT returns 404 | Read the ID on A first. If the bytes exist, run `make up-replication` in the same project to enable publication. |
 | PUT returns 400 | Send a lowercase 64-character object ID and an empty body. |
 | B keeps returning 404 | Check B's logs for a completed scan after selection. With no `pull_cycle` events, confirm the project started in pull mode. |
-| Startup fails | Inspect `docker compose logs node-a node-b`. Check identity files, volume permissions, catalog errors and port conflicts. Preserve the data directories. |
+| Startup fails | Inspect `docker compose logs node-a node-b`. Check identity files, data directory permissions, catalog errors and port conflicts. Preserve the data directories. |
 
 Use `make down` to stop either mode and keep data. Use `make up` to return
 to manual transfers. The next `make up-replication` reads A's current local
-identity and resumes the saved selections. If a volume was replaced,
+identity and resumes the saved selections. If a data directory was replaced,
 check [recovery instructions](v0.5.md#backup-and-restore) before reconnecting.
 
 ## Start the manual environment
@@ -232,5 +236,5 @@ Fetch does not count as a push. See [replication outcomes](./v0.4-observability.
 
 Use `make logs` to follow both nodes and `Ctrl+C` to stop following the
 logs. Run `make down` to stop the manual environment. A later `make up`
-reuses its data and identities. Do not remove the volumes if you want to
+reuses its data and identities. Do not remove `.local-data/` if you want to
 keep them.

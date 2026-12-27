@@ -1261,8 +1261,8 @@ Stop each server with `Ctrl+C`. The data remains in each node's directory.
 ### 17.9. Docker Compose
 
 The setup in [compose.yaml](../compose.yaml) starts two nodes with separate
-volumes. Before using it, stop the local servers from the previous example
-to free ports 8080 and 8081.
+data directories under `.local-data/`. Stop the local servers from the
+previous example to free ports 8080 and 8081.
 
 ```bash
 make up
@@ -1275,8 +1275,8 @@ flowchart LR
     subgraph Docker[Docker Compose Network]
         A[Node A]
         B[Node B]
-        VA[(Volume A)]
-        VB[(Volume B)]
+        VA[(A data)]
+        VB[(B data)]
         A --> VA
         B --> VB
         A <-->|TCP 7000| B
@@ -1291,7 +1291,7 @@ flowchart LR
 | Node A | `127.0.0.1:8080` | `node-a:7000` |
 | Node B | `127.0.0.1:8081` | `node-b:7000` |
 
-Compose volumes are separate from the directories used in the local
+Compose data directories are separate from the directories used in the local
 walkthrough. Upload the file to node A in Compose and use the returned ID:
 
 ```bash
@@ -1310,11 +1310,12 @@ make logs
 make down
 ```
 
-The default shutdown preserves the volumes and their data.
+The default shutdown preserves `.local-data/` and its data.
 
 For the [automatic workflow](docker.md#automatic-replication-with-rest-client),
 run `make up-replication` and open [replication.http](replication.http).
-Both Compose modes share the same volumes. `make up` restores manual mode.
+Both Compose modes share the same directories under `.local-data/`.
+`make up` restores manual mode.
 
 ## 18. Roadmap
 

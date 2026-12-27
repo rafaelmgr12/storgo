@@ -116,7 +116,8 @@ newer schemas. Restore the pre-upgrade backup if a downgrade requires it.
 | `make docker-e2e-replication` | Test automatic recovery and unsharing in an isolated project. |
 | `make docker-e2e-folder` | Test [one-way folder sync](v0.6.md) in an isolated project. |
 
-The two startup modes share volumes. See [switching modes and troubleshooting](docker.md#automatic-replication-with-rest-client).
+The two startup modes share the local data directories under `.local-data/`.
+See [switching modes and troubleshooting](docker.md#automatic-replication-with-rest-client).
 Use Bash for the replication setup. For the automated tests, install the
 [Docker test prerequisites](docker.md#automated-test).
 
@@ -124,4 +125,4 @@ Stop local servers using ports 8080 and 8081 first. Use `make docker-build`
 for a standalone image tagged `storgo:local`. To run the [two-node Compose
 setup](v0.3.md#docker-compose), use `make up`, inspect it with `make ps` and
 follow logs with `make logs`. Use `PEER=node-b:7000` when replicating from A.
-Run `make down` to stop the nodes and retain their volumes.
+Run `make down` to stop the nodes and retain `.local-data/`.
