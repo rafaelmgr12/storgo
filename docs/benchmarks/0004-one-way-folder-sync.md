@@ -46,15 +46,17 @@ These ran on 2026-12-26 on Linux/amd64 with Go 1.27.5.
 
 Fixes to staged edits and receipts ([#157](https://github.com/rafaelmgr12/storgo/pull/157),
 [#158](https://github.com/rafaelmgr12/storgo/pull/158),
-[#159](https://github.com/rafaelmgr12/storgo/pull/159)) and the
-[new migration runner](../rfcs/0008-golang-migrate.md) came after the checks above.
-These ran on 2026-12-27 against
-[d7f41e1](https://github.com/rafaelmgr12/storgo/tree/d7f41e1) on Linux/amd64 with
+[#159](https://github.com/rafaelmgr12/storgo/pull/159)), the
+[new migration runner](../rfcs/0008-golang-migrate.md) and a shutdown fix
+([#174](https://github.com/rafaelmgr12/storgo/pull/174)) came after the checks
+above. These ran on 2026-12-28 against
+[654e7ce](https://github.com/rafaelmgr12/storgo/tree/654e7ce) on Linux/amd64 with
 Go 1.27.5.
 
 | Check | Result |
 | --- | --- |
-| `make check`, `make agents-check` | Passed |
+| `go vet ./...`, `go test ./...`, `go test -race ./...` and `make build`, the parts of `make check` | Passed |
+| `make agents-check` | Passed |
 | `make sqlc-check` with sqlc 1.31.1 | Passed |
 | `make lint`, `make vuln` and `make check` on macOS | Passed in CI. Lint and vulnerabilities ran on Linux. |
 | `TestBinaryCompatibility`, `TestPullCompatibility`, `TestFolderCompatibility`, `TestPeerIDCompatibility` against [29913d8](https://github.com/rafaelmgr12/storgo/tree/29913d8) | Passed. `TestPeerIDCompatibility` ran from the new node to the old one only. |
