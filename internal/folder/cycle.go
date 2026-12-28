@@ -192,13 +192,22 @@ func (d *Dest) reconfirm(ctx context.Context, s *cycleSummary) error {
 // observe binds the first folder ID and rejects any other one later. It
 // remembers the rejected ID, which the operator can then accept.
 func (d *Dest) observe(ctx context.Context, id string) error {
-	tx, err := d.state.db.BeginTx(ctx, nil)
+	// Keep the wait for the connection cancellable. Once acquired, finish
+	// the binding transaction synchronously so a shutdown cannot leave a
+	// rollback holding the SQLite lock when the next node starts.
+	conn, err := d.state.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	local := context.WithoutCancel(ctx)
+	tx, err := conn.BeginTx(local, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	q := d.state.queries.WithTx(tx)
-	b, err := q.GetBinding(ctx)
+	b, err := q.GetBinding(local)
 	if err != nil {
 		return err
 	}
@@ -209,7 +218,10 @@ func (d *Dest) observe(ctx context.Context, id string) error {
 		next.SeenFolderID = id
 	}
 	if next.FolderID != b.FolderID || next.SeenFolderID != b.SeenFolderID {
-		if err := q.SetFolderIDs(ctx, next); err != nil {
+		if err := q.SetFolderIDs(local, next); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {

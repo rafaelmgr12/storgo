@@ -1260,8 +1260,8 @@ respectivos diretórios.
 ### 17.9. Docker Compose
 
 A configuração em [compose.yaml](../compose.yaml) inicializa dois nós com
-volumes independentes. Antes de usá-la, libere as portas 8080 e 8081
-encerrando os servidores locais do exemplo anterior.
+diretórios de dados independentes em `.local-data/`. Antes de usá-la, libere
+as portas 8080 e 8081 encerrando os servidores locais do exemplo anterior.
 
 ```bash
 make up
@@ -1274,8 +1274,8 @@ flowchart LR
     subgraph Docker[Docker Compose Network]
         A[Node A]
         B[Node B]
-        VA[(Volume A)]
-        VB[(Volume B)]
+        VA[(Dados de A)]
+        VB[(Dados de B)]
         A --> VA
         B --> VB
         A <-->|TCP 7000| B
@@ -1290,8 +1290,8 @@ flowchart LR
 | Node A | `127.0.0.1:8080` | `node-a:7000` |
 | Node B | `127.0.0.1:8081` | `node-b:7000` |
 
-Os volumes do Compose são independentes dos diretórios usados na execução
-local. Faça o upload no nó A do Compose e use o ID retornado:
+Os diretórios de dados do Compose são independentes dos diretórios usados na
+execução local. Faça o upload no nó A do Compose e use o ID retornado:
 
 ```bash
 make put FILE=README.md
@@ -1309,11 +1309,12 @@ make logs
 make down
 ```
 
-O encerramento padrão preserva os volumes e os dados armazenados.
+O encerramento padrão preserva `.local-data/` e os dados armazenados.
 
 Para o [fluxo automático](docker.md#automatic-replication-with-rest-client),
 execute `make up-replication` e abra [replication.http](replication.http).
-Os dois modos do Compose usam os mesmos volumes. `make up` volta ao modo manual.
+Os dois modos do Compose usam os mesmos diretórios em `.local-data/`.
+`make up` volta ao modo manual.
 
 ## 18. Roadmap
 

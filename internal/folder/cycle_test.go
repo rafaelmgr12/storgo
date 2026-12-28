@@ -391,7 +391,7 @@ func TestCycleStopsWithoutItsFolder(t *testing.T) {
 }
 
 func TestCancellationInterruptsCycle(t *testing.T) {
-	for _, during := range []string{"page", "download", "save", "receipt"} {
+	for _, during := range []string{"page", "binding", "download", "save", "receipt"} {
 		t.Run(during, func(t *testing.T) {
 			d, f := newCycleTest(t)
 			f.offer("a", 1, "one")
@@ -402,6 +402,9 @@ func TestCancellationInterruptsCycle(t *testing.T) {
 			switch during {
 			case "page":
 				f.list = func(int) error { return stop() }
+			case "binding":
+				// Return a valid page just as the destination shuts down.
+				f.list = func(int) error { cancel(); return nil }
 			case "download":
 				f.fetch = func(Entry) error { return stop() }
 			case "save":
@@ -411,6 +414,13 @@ func TestCancellationInterruptsCycle(t *testing.T) {
 			}
 			if s := d.cycle(ctx); s.outcome != "interrupted" || s.first != "canceled" {
 				t.Errorf("cycle = %+v, want interrupted", s)
+			}
+			if during == "binding" {
+				d.reopen()
+				b, err := d.state.queries.GetBinding(t.Context())
+				if err != nil || b.FolderID != "" || b.SeenFolderID != "" {
+					t.Fatalf("binding after restart = %+v, %v, want no folder ID", b, err)
+				}
 			}
 			// What was already being saved ends with its outcome recorded.
 			if row := d.row("a"); (during == "save" || during == "receipt") && (row.Outcome != OutcomeSaved || !row.ReceiptPending) {

@@ -12,7 +12,8 @@ COPY --from=build /storgod /usr/local/bin/storgod
 # The working directory holds the config.yaml that storgod reads by default.
 WORKDIR /etc/storgo
 ARG CONFIG=config.yaml.example
-COPY --chmod=644 ${CONFIG} ./config.yaml
+COPY ${CONFIG} ./config.yaml
+RUN chmod 644 ./config.yaml
 USER storgo
 # These depend on the container, so they override the file.
 ENV STORGO_DATA_DIR=/data STORGO_HTTP_ADDR=0.0.0.0:8080 STORGO_P2P_ADDR=0.0.0.0:7000
