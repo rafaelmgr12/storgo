@@ -1329,7 +1329,7 @@ Eles não representam necessariamente versões publicadas.
 | v0.4 | Reliability and Observability | Implementado |
 | RFC 0002 | Reusable Peer Messaging | Selecionado para protótipo |
 | v0.5 | [Automatic Replication](v0.5.md) | Implementado |
-| v0.6 | [One-way Folder Sync](v0.6.md) | Pronto para teste |
+| v0.6 | [One-way Folder Sync](v0.6.md) | Implementado |
 
 ### 18.1. v0.1 — Local Storage
 
@@ -1462,6 +1462,6 @@ flowchart TB
 
 O Storgo armazena objetos imutáveis. É possível solicitar transferências
 individuais ou deixar B buscar automaticamente os objetos selecionados
-que faltam. A [sincronização de pasta](v0.6.md), pronta para teste, inclui
+que faltam. A [sincronização de pasta](v0.6.md) inclui
 caminhos de arquivos, controle de revisões e confirmação após a gravação na
 pasta de destino.

@@ -174,9 +174,9 @@ Add the five settings and start the configured role from the
 
 ### 12. Five-person trial
 
-Run the trial defined in the [roadmap](../ROADMAP.md#v06--one-way-folder-sync)
-with test files. A false "Saved" or a lost edit stops it. Mark v0.6 as
-implemented only after recording the results.
+**On hold.** The trial moved to the [desktop pilot](../ROADMAP.md#v09--desktop-pilot),
+so that participants do not need a terminal. It no longer blocks v0.6. A false
+"Saved" or a lost edit still stops it.
 
 ## Checks for each PR
 
