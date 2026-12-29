@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted in [#178](https://github.com/rafaelmgr12/storgo/pull/178). |
+| Status | Accepted in [#179](https://github.com/rafaelmgr12/storgo/pull/179). |
 | Decision | [RFC 0009](../rfcs/0009-secure-pairing.md) |
 | Contracts | [Tech Spec 0009](../tech-specs/0009-secure-pairing.md) |
 | Starting point | [654e7ce](https://github.com/rafaelmgr12/storgo/tree/654e7ce) |
