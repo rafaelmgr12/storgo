@@ -203,13 +203,9 @@ would hide what the trial should measure. Keep using test files until then.
 
 ### v0.7 — Secure pairing
 
-<<<<<<< HEAD
 [RFC 0009](rfcs/0009-secure-pairing.md) defines the design ·
 [Tech Spec 0009](tech-specs/0009-secure-pairing.md) ·
 [Implementation Plan 0009](plans/0009-secure-pairing.md)
-=======
-[RFC 0009](rfcs/0009-secure-pairing.md) defines the design.
->>>>>>> origin/master
 
 - [ ] Complete the [security work](#security-before-untrusted-deployment).
   Pair two devices locally, grant folder access and revoke it without
