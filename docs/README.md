@@ -30,6 +30,7 @@ for the command list.
 - [RFC 0009 — Secure pairing](rfcs/0009-secure-pairing.md) — accepted
 <<<<<<< HEAD
 - [Tech Spec 0009 — Secure pairing](tech-specs/0009-secure-pairing.md) — accepted
+- [Implementation Plan 0009 — Secure pairing](plans/0009-secure-pairing.md) — accepted
 =======
 >>>>>>> origin/master
 - [RFC 0008 — Adopt golang-migrate for SQLite upgrades](rfcs/0008-golang-migrate.md) — proposed
