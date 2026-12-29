@@ -2,10 +2,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted in [#176](https://github.com/rafaelmgr12/storgo/pull/176). |
 | Milestone | `storgod` [v0.7](../ROADMAP.md#v07--secure-pairing) |
 | Baseline | [Storgo at 654e7ce](https://github.com/rafaelmgr12/storgo/tree/654e7ce) |
-| Decision requested | Give each node a key, pair two nodes with a single-use invite and serve the published files of one folder only to the paired node, over mutual TLS. |
+| Decision | Give each node a key, pair two nodes with a single-use invite and serve the published files of one folder only to the paired node, over mutual TLS. |
 
 ## What changes for the user
 
