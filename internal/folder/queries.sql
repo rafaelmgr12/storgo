@@ -39,7 +39,8 @@ ORDER BY path LIMIT sqlc.arg(page_size);
 
 -- name: IsPublished :one
 SELECT EXISTS (
-  SELECT 1 FROM source_files WHERE listed = 1 AND revision > 0 AND object_id = ?
+  SELECT 1 FROM source_files f JOIN binding b ON b.folder_id = sqlc.arg(folder_id)
+  WHERE f.listed = 1 AND f.revision > 0 AND f.object_id = sqlc.arg(object_id)
 ) AS published;
 
 -- name: ListUnconfirmed :many

@@ -124,11 +124,12 @@ func (p Page) cut() Page {
 	return p
 }
 
-// Published reports whether an object is the current revision of a listed file.
-// An older revision or a removed file is not published, even if its bytes are
+// IsPublished reports whether an object is the current revision of a listed
+// file and the folder still has the ID that the caller was authorized for. An
+// older revision or a removed file is not published, even if its bytes are
 // still stored.
-func (s *Source) Published(ctx context.Context, objectID string) (bool, error) {
-	return s.state.queries.IsPublished(ctx, objectID)
+func (s *Source) IsPublished(ctx context.Context, folderID, objectID string) (bool, error) {
+	return s.state.queries.IsPublished(ctx, folderdb.IsPublishedParams{FolderID: folderID, ObjectID: objectID})
 }
 
 // AcceptReceiptsFrom makes the receipts of dest the only ones that count and

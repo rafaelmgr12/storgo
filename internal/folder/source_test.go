@@ -283,6 +283,7 @@ func TestPublishedCoversOnlyCurrentRevisions(t *testing.T) {
 	}
 	s.scanOnce("partial")
 
+	folderID := s.status().FolderID
 	for name, tt := range map[string]struct {
 		id   string
 		want bool
@@ -297,8 +298,13 @@ func TestPublishedCoversOnlyCurrentRevisions(t *testing.T) {
 		"file without a revision":   {"", false},
 		"wildcard instead of an ID": {"%", false},
 	} {
-		if got, err := s.Published(t.Context(), tt.id); err != nil || got != tt.want {
-			t.Errorf("%s: Published = %v, %v, want %v", name, got, err, tt.want)
+		if got, err := s.IsPublished(t.Context(), folderID, tt.id); err != nil || got != tt.want {
+			t.Errorf("%s: IsPublished = %v, %v, want %v", name, got, err, tt.want)
+		}
+	}
+	for _, other := range []string{newID(), ""} {
+		if got, err := s.IsPublished(t.Context(), other, idOf("new")); err != nil || got {
+			t.Errorf("folder %q: IsPublished = %v, %v, want false", other, got, err)
 		}
 	}
 	// The bytes of an old revision stay on disk. Only the access ends.
