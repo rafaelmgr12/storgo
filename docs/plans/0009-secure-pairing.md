@@ -53,10 +53,10 @@ changing behavior.
 Add the files and the startup table of
 [section 2](../tech-specs/0009-secure-pairing.md#2-identity-and-files).
 
-- [ ] Cover every row of the table. Stop after each step of entering paired mode,
+- [x] Cover every row of the table. Stop after each step of entering paired mode,
   reopen in both modes and expect no lost node ID.
-- [ ] Reject a truncated key, a readable file and a second process on the lock.
-- [ ] The v0.5 and v0.6 binaries refuse the marker with folder sync on and off.
+- [x] Reject a truncated key, a readable file and a second process on the lock.
+- [x] The v0.5 and v0.6 binaries refuse the marker with folder sync on and off.
 
 ### 3. TLS in peerconn
 
