@@ -113,13 +113,14 @@ Add the publication check and the pairing ID to
 
 Add the middleware, the address check and the client rules of
 [section 7](../tech-specs/0009-secure-pairing.md#7-http-and-cli-credentials) as
-options that `storgod` does not set yet.
+options that `storgod` does not set yet. The node and the CLI both read the token
+file, so [internal/apitoken](../../internal/apitoken/apitoken.go) owns it.
 
-- [ ] List the routes from the router and expect 401 from each one except the two
+- [x] List the routes from the router and expect 401 from each one except the two
   exemptions, so a new route cannot be forgotten.
-- [ ] Rotate during requests. The old token fails on the next one.
-- [ ] Reject `0.0.0.0`, `::` and a LAN address. Accept `127.0.0.1` and `::1`.
-- [ ] The client refuses a redirect, a plain remote URL, a symlink to a readable
+- [x] Rotate during requests. The old token fails on the next one.
+- [x] Reject `0.0.0.0`, `::` and a LAN address. Accept `127.0.0.1` and `::1`.
+- [x] The client refuses a redirect, a plain remote URL, a symlink to a readable
   file and a readable file.
 
 ### 10. Offline commands
@@ -139,6 +140,7 @@ settings and commands. This step makes the feature available.
   and no new file or goroutine appears.
 - [ ] Release resources after each partial startup failure. No listener opens
   before the receipts match the pairing.
+- [ ] In paired mode, `/replicate`, `/fetch` and `/reconcile` return 404.
 - [ ] Capture the logs and check that no secret, ID, path or address appears.
 - [ ] `pair` reads the code from a pipe and from a terminal.
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -16,8 +17,9 @@ import (
 // Client streams successful responses to the supplied writer and can be
 // reused concurrently. Callers retain ownership of their readers and writers.
 type Client struct {
-	base string
-	http *http.Client
+	base  string
+	http  *http.Client
+	token string
 }
 
 // Middleware wraps an HTTP transport. The returned transport must be safe
@@ -46,6 +48,29 @@ func New(baseURL string, client *http.Client, middleware ...Middleware) (*Client
 		client = &wrapped
 	}
 	return &Client{base: strings.TrimRight(u.String(), "/"), http: client}, nil
+}
+
+// WithToken returns a copy of c that authorizes each request with token. It
+// refuses an API URL that would send the token unencrypted to another computer.
+// The copy follows no redirects, because net/http would also send the token to
+// another port of the same host.
+func (c *Client) WithToken(token string) (*Client, error) {
+	u, err := url.Parse(c.base)
+	if err != nil {
+		return nil, errors.New("invalid API URL")
+	}
+	if u.Scheme != "https" && !isLoopback(u.Hostname()) {
+		return nil, errors.New("an API token needs a loopback address or HTTPS")
+	}
+	client := *c.http
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("redirect refused with an API token")
+	}
+	return &Client{base: c.base, http: &client, token: token}, nil
+}
+
+func isLoopback(host string) bool {
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
 }
 
 func wrapTransport(next http.RoundTripper, middleware []Middleware) (http.RoundTripper, error) {
@@ -117,6 +142,9 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader, ou
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return err
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
