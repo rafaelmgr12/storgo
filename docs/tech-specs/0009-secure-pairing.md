@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted in [#177](https://github.com/rafaelmgr12/storgo/pull/177). |
 | Decision | [RFC 0009](../rfcs/0009-secure-pairing.md) |
 | Baseline | [Storgo at 654e7ce](https://github.com/rafaelmgr12/storgo/tree/654e7ce) |
 | Target | One source A and one destination B in paired mode, Linux and macOS |
