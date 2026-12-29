@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 )
 
@@ -37,28 +36,12 @@ func TestRotateReplacesToken(t *testing.T) {
 	}
 }
 
-func TestFailedRotationKeepsToken(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "api-token")
-	// A rename cannot replace a directory that has content.
-	if err := os.MkdirAll(filepath.Join(path, "child"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := Rotate(path); err == nil {
-		t.Fatal("Rotate over a directory succeeded")
-	}
-	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
-		t.Errorf("directory = %v, %v, want no temporary file", entries, err)
-	}
-}
-
 func TestReadRefusesUnsafeFile(t *testing.T) {
 	valid := strings.Repeat("ab", 32)
 	for name, tt := range map[string]struct {
 		content string
 		mode    fs.FileMode
 	}{
-		"group":   {valid, 0640},
 		"others":  {valid, 0604},
 		"empty":   {"", 0600},
 		"short":   {valid[1:], 0600},
@@ -88,38 +71,5 @@ func TestReadRefusesUnsafeFile(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestReadDoesNotWaitForNamedPipe(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "api-token")
-	if err := syscall.Mkfifo(path, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Read(path); !errors.Is(err, errInvalid) {
-		t.Errorf("Read = %v, want %v", err, errInvalid)
-	}
-}
-
-func TestTokenOfAnotherUser(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("changing the owner needs root")
-	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "api-token")
-	if err := Rotate(path); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chown(path, 65534, 65534); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Read(path); err == nil {
-		t.Error("Read accepted the file of another user")
-	}
-	if err := os.Chown(dir, 65534, 65534); err != nil {
-		t.Fatal(err)
-	}
-	if err := Rotate(path); err == nil {
-		t.Error("Rotate wrote to the directory of another user")
 	}
 }

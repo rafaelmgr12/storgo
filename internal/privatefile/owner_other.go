@@ -1,8 +1,8 @@
 //go:build !unix
 
-package apitoken
+package privatefile
 
 import "io/fs"
 
-// owner cannot tell here, so every token file is refused.
+// owner cannot tell here, so every private file is refused.
 func owner(fs.FileInfo) (int, bool) { return 0, false }

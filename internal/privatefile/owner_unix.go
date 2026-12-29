@@ -1,6 +1,6 @@
 //go:build unix
 
-package apitoken
+package privatefile
 
 import (
 	"io/fs"
