@@ -28,6 +28,8 @@ for the command list.
 - Product vision — [English](product/vision.md) · [Português](product/vision.pt-BR.md)
 - [Current roadmap](ROADMAP.md) — v0.6 complete, v0.7 in design
 - [RFC 0009 — Secure pairing](rfcs/0009-secure-pairing.md) — accepted
+- [Tech Spec 0009 — Secure pairing](tech-specs/0009-secure-pairing.md) — proposed
+- [Implementation Plan 0009 — Secure pairing](plans/0009-secure-pairing.md) — proposed
 - [RFC 0008 — Adopt golang-migrate for SQLite upgrades](rfcs/0008-golang-migrate.md) — proposed
 - [Tech Spec 0008 — Run golang-migrate in one SQLite transaction](tech-specs/0008-golang-migrate.md) — proposed
 - [Implementation Plan 0008 — Replace the SQLite migration loop](plans/0008-golang-migrate.md) — proposed
