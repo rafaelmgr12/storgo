@@ -7,8 +7,8 @@
 | Baseline | [Storgo at 654e7ce](https://github.com/rafaelmgr12/storgo/tree/654e7ce) |
 | Target | One source A and one destination B in paired mode, Linux and macOS |
 
-**A decides who may read and what is published. Every check happens on A, on
-each request.** If a check cannot run, refuse the request.
+**A decides who may read which folder and what is published. Every check happens
+on A, on each request.** If a check cannot run, refuse the request.
 
 ## 1. Operator contract
 
@@ -26,7 +26,7 @@ selects the role without an ID.
 
 | Command | Route | Result |
 | --- | --- | --- |
-| `invite [-address HOST:PORT]` | `POST /pairing/invite` | Code and expiry. 409 on B, without a folder or while a device is paired. |
+| `invite [-address HOST:PORT]` | `POST /pairing/invite` | Code and expiry. 409 on B, without a folder or until the current device is revoked. |
 | `pair` (code from standard input) | `POST /pairing/join` | Tries once and returns `paired` or `joining`. 409 on A or if already paired. |
 | `devices` | `GET /pairing/devices` | Local device ID, peers, state and times |
 | `revoke DEVICE` | `DELETE /pairing/devices/{id}` | 200 after access is cut. Repeating it is safe. |
@@ -86,8 +86,7 @@ The fingerprint is the SHA-256 of the public key in PKIX form, in lowercase hex.
   fingerprint to the handler. It does not refuse unknown keys in the handshake,
   because a new device must be able to pair.
 - Disable session tickets, so each connection proves the key again.
-- Limit the handshake to 10 seconds, inside the current 30-second budget and the
-  limit of 32 connections.
+- Apply the [limits](#9-limits) of the handshake, the connection and the slots.
 
 [peerconn](../../internal/peerconn/listener.go) registers the fingerprint of a
 connection before it calls the handler. `CloseKey` closes every registered
@@ -106,12 +105,31 @@ migrations and a third entry in [sqlc.yaml](../../sqlc.yaml).
 | Table | Columns |
 | --- | --- |
 | `self` | One row: `fingerprint` of the local key |
-| `devices` (A) | `pairing_id` key, `fingerprint`, `node_id`, `created_at`, `revoked_at` |
-| `remote` (B) | One row: `state`, `address`, `fingerprint`, `node_id`, `secret`, `created_at` |
+| `devices` (A) | `pairing_id` key, `fingerprint`, `node_id`, `folder_id`, `created_at`, `paired_at`, `revoked_at` |
+| `remote` (B) | One row: `attempt_id`, `state`, `address`, `fingerprint`, `node_id`, `secret`, `created_at` |
+
+`devices` records who was approved, with which key, for which folder and by which
+pairing. The times give its state, so the two cannot disagree.
+
+| State on A | Condition | Access |
+| --- | --- | --- |
+| `pending` | `paired_at = 0` and `revoked_at = 0` | None |
+| `paired` | `paired_at > 0` and `revoked_at = 0` | The folder in `folder_id` |
+| `suspended` | `pending` or `paired`, but `folder.db` has another folder ID | None |
+| `revoked` | `revoked_at > 0` | None |
 
 A unique partial index on `devices(revoked_at) WHERE revoked_at = 0` allows one
-active device. Startup fails if `self` names another key. An empty `self` adopts
-the current one. Keep revoked rows for `devices`.
+device in `pending` or `paired`. Startup fails if `self` names another key. An
+empty `self` adopts the current one. Keep revoked rows for `devices`.
+
+`suspended` is computed, not stored. It happens when `folder.db` was deleted to
+start over. The user revokes the device and invites it again to approve the new
+folder. Nothing approves it automatically.
+
+`catalog.db`, `folder.db` and `pairing.db` stay independent. They cannot commit
+together, so **access needs both sides to agree**: a `paired` row whose
+`pairing_id` equals `receipts_from` and whose `folder_id` equals the one in
+`folder.db`.
 
 One mutex in `internal/pairing` serializes invites, acceptance and revocation.
 An open invite is only in memory: the SHA-256 of its secret and its start time.
@@ -124,17 +142,35 @@ proves nothing.
 
 **A accepts a code** in this order, holding the mutex.
 
-1. If the key is already the active device, answer `pair_ok`.
+1. If the key is the current device, answer `pair_ok` if it is `paired`, continue
+   at step 4 if it is `pending` and refuse it if it is `suspended`.
 2. Refuse without an open invite, with a wrong secret (constant-time comparison),
    or if the node ID is malformed or A's own.
-3. Insert the device with a new 32-byte pairing ID and commit. Clear the invite.
-4. Set `receipts_from` to the pairing ID and answer. If this fails, answer with an
-   error. B repeats the request, and step 1 then retries this step first.
+3. Insert the device as `pending` with a new 32-byte pairing ID and the current
+   folder ID, and commit. Clear the invite.
+4. Set `receipts_from` to the pairing ID. This forgets all earlier receipts.
+5. Set `paired_at` if the row is still not revoked. Access starts here.
+6. Answer `pair_ok`.
 
-**B joins** by committing `remote` as `joining` before it connects. It repeats the
-request every 30 seconds and at startup. `pair_ok` stores A's node ID, sets
-`paired` and clears the secret in one transaction. `pairing refused` deletes the
-row. Any other failure keeps it. A new code replaces a `joining` row.
+If step 4 or 5 fails, the device stays `pending` without access and A answers
+`pairing unavailable`. B repeats the request, which resumes at step 4.
+
+**B joins** by committing `remote` as `joining`, with a new random `attempt_id`,
+before it connects. It repeats the request at every retry interval and at
+startup. A new code replaces a `joining` row and its attempt.
+
+- `pair_ok` stores A's node ID, sets `paired` and clears the secret.
+- `pairing refused` deletes the row. Any other failure keeps it.
+
+Both changes run in one transaction **only if the row still has the `attempt_id`
+of the request**. A late reply to a replaced or canceled attempt changes nothing.
+The `attempt_id` never leaves B.
+
+**Wrong secrets** never close, shorten or count against an invite, so a stranger
+cannot cancel it. A connection carries one attempt. A checks the secret first, so
+the right one always works. After 10 wrong ones in a minute, close the connection
+of the next wrong ones without an answer and log only their count. B treats that
+as any other failure and keeps trying.
 
 **Revocation on A** runs in this order.
 
@@ -144,9 +180,13 @@ row. Any other failure keeps it. A new code replaces a `joining` row.
 
 Revoking on B deletes the `remote` row and sends nothing to A.
 
-At startup, before the listener opens, set `receipts_from` to the active pairing
-ID, or to empty without one. This finishes step 3 of a revocation and step 4 of
-an acceptance after a crash.
+**Reconciliation** runs on A at startup, before the listener opens. A failure
+stops the startup. It can be interrupted and repeated.
+
+- With a `pending` or `paired` device for the current folder ID, set
+  `receipts_from` to its pairing ID. Then set `paired_at` if it is missing.
+- Otherwise clear `receipts_from`. This covers a `suspended` device and finishes
+  step 3 of a revocation.
 
 ## 5. Messages and authorization
 
@@ -157,24 +197,45 @@ TLS. IDs are shortened here.
 {"type":"pair","node_id":"bbbb","secret":"5555"}
 {"type":"pair_ok","node_id":"aaaa"}
 {"type":"error","error":"pairing refused"}
+{"type":"error","error":"pairing unavailable"}
 {"type":"error","error":"not paired"}
 {"type":"error","error":"not published"}
 ```
 
-| Request in paired mode | Unknown key | Paired key |
+| Request in paired mode | Any other key | `paired` device |
 | --- | --- | --- |
 | `pair` | Run the steps of section 4 | `pair_ok` |
 | `folder`, `folder_unconfirmed`, `folder_receipt` | `not paired` | Allowed if `node_id` matches the pairing |
 | `get` | `not paired` | Allowed if the object is published |
 | `put`, `catalog`, `hello` and others | `not paired` | `unknown request` |
 
-`peer` gets both answers through interfaces that it defines: who the key is, and
-whether an object is published. Give an unexpected failure of either the same
-answer as a refusal. Send fixed error texts only. A stored object that is
+Each consumer defines the small interface that it needs, so its tests use no
+SQLite or TLS.
+
+```go
+// In internal/node/peer.
+type Authorizer interface {
+	Authorize(ctx context.Context, fingerprint string) (Authorization, error)
+}
+type Authorization struct{ PairingID, NodeID, FolderID string }
+
+type Publisher interface {
+	IsPublished(ctx context.Context, folderID, objectID string) (bool, error)
+}
+
+// In internal/node.
+type ConnectionCloser interface{ CloseKey(fingerprint string) }
+```
+
+`internal/node` implements `Authorizer`, because only it sees both databases. It
+returns an `Authorization` only if they agree as [section 4](#4-pairing-state)
+requires. Any error denies access with the same answer as a refusal. Send fixed
+error texts only. A stored object that is
 published but damaged answers `object unavailable`.
 
-An object is published if one row of `source_files` has its ID, `listed = 1` and
-a positive revision, as in `ListEntries`. In the prototype this query took 0.3 ms
+An object is published if `binding` has the authorized folder ID and one row of
+`source_files` has the object ID, `listed = 1` and a positive revision, as in
+`ListEntries`. In the prototype this query took 0.3 ms
 with 4,096 files, so it needs no index and `folder.db` keeps its schema.
 
 `Confirm` also takes the pairing ID and compares it with `receipts_from` in its
@@ -192,8 +253,8 @@ transaction. In open mode the caller passes `sync_to_id`.
 B reads the address and the key from `pairing` for each request, so `pair`,
 `address` and `revoke` need no restart.
 
-`all_saved` on A also requires an active device. Otherwise an empty folder would
-look saved after a revocation. The status gains `device`, the ID of the active
+`all_saved` on A also requires a `paired` device. Otherwise an empty folder would
+look saved after a revocation. The status gains `device`, the ID of the paired
 device, or an empty string. Omit the field in open mode.
 
 ## 7. HTTP and CLI credentials
@@ -222,18 +283,58 @@ that does not start, and never an open one.
 
 `reset-identity`:
 
-1. In `folder.db`, forget receipts on A. On B, reset `dest_files` as
+1. On B, run the existing [recovery](../../internal/folder/recover.go), which
+   finishes the write in `dest_pending` and cleans the staging directory. **Stop
+   without changing anything else** if the folder is not mounted or staging may
+   hold the only copy of a local edit.
+2. In `pairing.db`, revoke the current device, delete `remote` and clear `self`
+   in one transaction. Create the file if it is missing.
+3. In `folder.db`, forget receipts and clear `receipts_from` on A. On B, reset
+   `dest_files` as
    [`sync-accept`](0006-one-way-folder-sync.md#3-folder-binding-and-stored-state)
-   does. Skip this if the file does not exist.
-2. In `pairing.db`, revoke the active device, delete `remote` and clear `self` in
-   one transaction. Create the file if it is missing.
-3. Replace `identity.json` with a new key and node ID, then replace the token.
+   does. No outcome of the old identity can then be confirmed under the new one.
+4. Replace the token.
+5. Replace `identity.json` with a new key and node ID. It comes last, so a new
+   identity proves that every other step finished.
 
-`leave-paired-mode` runs steps 1 and 2, deletes `credentials/` and then writes a
+The node then needs a new pairing. Skip steps 1 and 3 if `folder.db` does not
+exist. Recovery must come before step 3, because it records an outcome.
+
+`leave-paired-mode` runs steps 1 to 3, deletes `credentials/` and then writes a
 new node ID to `node-id`. The plain ID comes last, so an interrupted command
 cannot open a plain port.
 
-## 9. Logs, compatibility and limits
+## 9. Limits
+
+These are initial values. The tests of the plan confirm or change them. They are
+constants, not settings.
+
+| Limit | Value |
+| --- | --- |
+| Life of an invite | 10 minutes |
+| Open invites | 1 |
+| Devices in `pending` or `paired` | 1 |
+| Length of a code | 1 KiB |
+| TLS handshake | 10 seconds |
+| Whole connection, handshake included | 30 seconds, as today |
+| Simultaneous connections | 32, as today |
+| Retry interval of B | 30 seconds |
+| Wrong secrets answered | 10 per minute |
+
+## 10. Packages
+
+| Package | Files |
+| --- | --- |
+| `internal/identity` | `identity.go`, `key.go`, `marker.go`, `lock.go` |
+| `internal/pairing` | `pairing.go`, `invite.go`, `join.go`, `revoke.go`, `state.go`, `queries.sql`, `migrations/`, `pairingdb/` |
+| `internal/peerconn` | `listener.go`, `dialer.go`, `tls.go` |
+| `internal/node` | `pairing.go` authorizes and orders each change across databases. `recovery.go` reconciles at startup and runs the offline commands. |
+| `internal/apitoken` | Reads and replaces the token file for the node and the CLI |
+| `internal/httpapi`, `internal/httpclient` | `auth.go` in each |
+
+Add no framework or library.
+
+## 11. Logs and compatibility
 
 Log `pairing_invited`, `pairing_accepted`, `pairing_refused` and
 `pairing_revoked` without any ID, address or code. Request logs keep their
@@ -249,7 +350,7 @@ bounded route names.
   on a paired data directory because of the marker.
 - An open node takes no lock. Stop it before starting the same directory in
   paired mode.
-- Unknown devices can still occupy connections for up to 10 seconds each.
+- Unknown devices can still occupy connections, for up to 30 seconds each.
 - Paired mode is not available on Windows.
 
 The [RFC scenarios](../rfcs/0009-secure-pairing.md#acceptance-criteria) define
