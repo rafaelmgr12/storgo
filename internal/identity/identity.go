@@ -1,4 +1,4 @@
-// Package identity keeps the identifier of a node on disk.
+// Package identity keeps the identifier and the key of a node on disk.
 package identity
 
 import (
@@ -26,11 +26,7 @@ func Load(root string) (string, error) {
 	if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	var random [32]byte
-	if _, err := io.ReadFull(rand.Reader, random[:]); err != nil {
-		return "", err
-	}
-	id = hex.EncodeToString(random[:])
+	id = newID()
 	f, err := os.CreateTemp(root, ".node-id-*")
 	if err != nil {
 		return "", err
@@ -75,13 +71,27 @@ func read(path string) (string, error) {
 		return "", err
 	}
 	id := strings.TrimSuffix(string(b), "\n")
-	if len(id) != 64 {
+	if !validID(id) {
 		return "", fmt.Errorf("invalid node identity")
+	}
+	return id, nil
+}
+
+func validID(id string) bool {
+	if len(id) != 64 {
+		return false
 	}
 	for _, c := range id {
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return "", fmt.Errorf("invalid node identity")
+			return false
 		}
 	}
-	return id, nil
+	return true
+}
+
+// newID returns 32 random bytes in hexadecimal.
+func newID() string {
+	var b [32]byte
+	_, _ = rand.Read(b[:]) // It never fails since Go 1.24.
+	return hex.EncodeToString(b[:])
 }
