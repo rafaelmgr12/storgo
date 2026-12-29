@@ -225,8 +225,9 @@ optimizing it.
 | Lost index | Delete `folder.db` on A. B stops and changes no file until the operator confirms. |
 | Compatibility | Pair each role with a v0.5 node. Folder sync reports unavailable, and manual and catalog transfers still work. |
 
-The five-person trial in the roadmap closes the milestone. A false "Saved" or
-a lost edit stops the rollout.
+The five-person trial was meant to close the milestone. It is now part of the
+[desktop pilot](../ROADMAP.md#v09--desktop-pilot). A false "Saved" or a lost edit
+stops the rollout.
 
 ## Resolved question
 
