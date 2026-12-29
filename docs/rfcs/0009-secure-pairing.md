@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted in [#176](https://github.com/rafaelmgr12/storgo/pull/176). |
+| Status | Accepted in [#176](https://github.com/rafaelmgr12/storgo/pull/176). [#178](https://github.com/rafaelmgr12/storgo/pull/178) ties a pairing to one folder and adds the `Pending` state. |
 | Milestone | `storgod` [v0.7](../ROADMAP.md#v07--secure-pairing) |
 | Baseline | [Storgo at 654e7ce](https://github.com/rafaelmgr12/storgo/tree/654e7ce) |
 | Decision | Give each node a key, pair two nodes with a single-use invite and serve the published files of one folder only to the paired node, over mutual TLS. |
@@ -72,7 +72,9 @@ stateDiagram-v2
         state "Paired" as PairedA
         [*] --> Invited: invite
         Invited --> [*]: expired, replaced or A restarted
-        Invited --> PairedA: valid code
+        Invited --> Pending: valid code
+        Pending --> PairedA: receipts reset
+        Pending --> Revoked: revoke
         PairedA --> Revoked: revoke
         Revoked --> Invited: invite
     }
@@ -85,9 +87,10 @@ stateDiagram-v2
     }
 ```
 
-The code carries A's address, A's key fingerprint and a random 128-bit secret.
-B checks the fingerprint before it sends the secret. Each accepted code creates
-a random **pairing ID**, which identifies this approval from then on.
+The code carries A's address, A's key fingerprint and a random 128-bit secret. B
+checks the fingerprint before it sends the secret. Each accepted code creates a
+random **pairing ID**, which identifies this approval from then on. The approval
+covers one key and **one folder ID**. A `Pending` device has no access yet.
 
 | Situation | Behavior |
 | --- | --- |
@@ -97,6 +100,8 @@ a random **pairing ID**, which identifies this approval from then on.
 | Wrong secret | Refused. The invite stays open, so a stranger cannot cancel it. |
 | A restarts with an open invite | The invite is lost. It lives only in memory. |
 | The computer sleeps or its clock changes | The invite ends when either the wall clock or the elapsed time reaches 10 minutes. |
+| A fails before it finishes accepting | The device stays `Pending`. A finishes at the next attempt of B or at startup. |
+| An answer arrives for an earlier code | B ignores it. Only the current attempt can change its state. |
 | B stops before A answers | B saved the attempt first and repeats it after a restart. |
 | A accepted, but the answer was lost | B repeats the request. A recognizes the key and answers "paired", even after 10 minutes. |
 | A is unreachable | B stays in `Joining` until A answers or the user cancels. |
@@ -113,7 +118,9 @@ is the current revision of a listed file**. That is the same condition that
 removed files stay on A's disk, but B can no longer request them. `put`,
 `catalog` and any other `get` are refused. An unknown key can only try to pair.
 
-- Check the pairing and the published revision on each request.
+- Check the pairing, its folder ID and the published revision on each request.
+- If A's folder ID changes, suspend the access until the user revokes the device
+  and invites it again. The old approval never covers another folder.
 - Give one answer, `not published`, whether the object is old, removed, outside
   the folder or unknown. It reveals nothing about what A stores.
 - A deletion takes effect at the next scan, normally within 30 seconds.
@@ -154,7 +161,8 @@ new pairing instead of trusting old approvals.
 | Event | Result | Recovery |
 | --- | --- | --- |
 | Key lost or damaged, or backup restored without `credentials/` | Startup fails. | Run `storgod reset-identity`, revoke the old device on the other node and pair again. |
-| A's index lost too | As above. B then stops with `folder_id`. | Pair, then run [`sync-accept`](../v0.6.md#a-lost-its-index). Pairing proves who A is, not that its index is the same. |
+| Only A's index lost | The folder gets a new ID. A suspends the device and B shows `not_paired`. | Revoke on both nodes, pair again, then run [`sync-accept`](../v0.6.md#a-lost-its-index) on B. |
+| A's key and index lost | Startup fails, as in the first row. | Run `reset-identity` on A, revoke on B, pair again, then run `sync-accept`. Pairing proves who A is, not that its index is the same. |
 | B restored with its old key | A still accepts it. B's older index catches up as it does today. | None. |
 | B restored with a key that A replaced | A refuses it and B shows `not_paired`. | Pair again. |
 | **A restored with old `credentials/`** | **Devices revoked after the backup have access again.** A cannot detect this. | Run `reset-identity` on A before starting it. |
@@ -163,8 +171,9 @@ new pairing instead of trusting old approvals.
 `reset-identity` runs with the node stopped. It creates a new key and node ID,
 revokes every pairing and forgets receipts. On B it also marks every file for a
 new check, so a confirmation under the new identity comes from the folder and
-not from an old record. As with `sync-accept`, files that you deleted on B come
-back and local edits become conflicts.
+not from an old record. It first finishes an interrupted write, and stops
+without changing anything if a local edit could be lost. As with `sync-accept`,
+files that you deleted on B come back and local edits become conflicts.
 
 A refused B keeps polling at the normal interval, because A may recover. It
 shows `not_paired`, which differs from A being offline.
@@ -223,13 +232,13 @@ Someone who can write to the data directory can still undo all of this.
 
 | Package | Owns | Does not know |
 | --- | --- | --- |
-| `internal/identity` (new) | Key, node ID, marker, reset and leaving paired mode | Pairings, network |
+| `internal/identity` (new) | Key, node ID, marker and lock | Pairings, network |
 | `internal/pairing` (new) | Invites, states, pairing IDs, `pairing.db` and the answer to "is this key paired?" | TLS, messages, files |
 | `internal/peerconn` | TLS handshake, deadlines, limits and closing the connections of one key | Why a key is accepted |
-| `internal/node/peer` | Messages. Asks `pairing` who may call and `folder` what is published | How either is stored |
+| `internal/node/peer` | Messages. Asks through its own interfaces who may call and what is published | How either is stored |
 | `internal/folder` | Published revisions and receipts by pairing ID | Keys, devices |
 | `internal/httpapi`, `internal/httpclient` | Token check and token use | Pairing rules |
-| `internal/node` | Wiring, startup order and the order of a revocation | |
+| `internal/node` | Wiring, startup order, the order of each change across databases, reset and leaving paired mode | |
 
 `identity` and `pairing` do not import each other or `node`. `peerconn` receives
 the key and reports the key of the peer. `pkg/p2p` stays unauthenticated and
@@ -287,6 +296,7 @@ someone needs both.
 | Pair and sync | Without internet access, pair two new nodes and deliver a file. A shows `saved`. |
 | Existing pair | Turn on paired mode and pair. Files go from `waiting` to `saved` without being written again or creating conflicts. |
 | Unknown or impersonated peer | A refuses every request from another key that claims B's node ID. B sends nothing to another key at A's address. |
+| Another folder | Replace A's `folder.db`. The paired device reads nothing until it is approved again. |
 | Published files only | B asks for an old revision, a removed file, an object outside the folder and a random ID. All four get the same refusal. |
 | Edit during a cycle | Change a file after B lists it. B never shows `blocked` for it and gets the new revision later. |
 | Concurrent invites | Two invites leave only the last code valid. Two devices racing with one code leave one paired. |
