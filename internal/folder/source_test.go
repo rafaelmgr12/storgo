@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -254,5 +255,132 @@ func TestConfirmKeepsFinalOutcome(t *testing.T) {
 	s.scanOnce("complete")
 	if got := s.revision("a", 2); got.Outcome != "" {
 		t.Errorf("a receipt for revision 1 marked revision 2 as %q", got.Outcome)
+	}
+}
+
+func TestPublishedCoversOnlyCurrentRevisions(t *testing.T) {
+	s := newSourceTest(t)
+	s.write("edited", "old")
+	s.write("removed", "removed")
+	s.write("shared-removed", "shared")
+	s.write("shared-kept", "shared")
+	s.write("unreadable", "still listed")
+	s.scanOnce("complete")
+
+	s.write("edited", "new")
+	for _, name := range []string{"removed", "shared-removed"} {
+		if err := os.Remove(filepath.Join(s.dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A file keeps its last revision while a scan cannot record a newer one.
+	if err := os.Truncate(filepath.Join(s.dir, "unreadable"), MaxFileSize+1); err != nil {
+		t.Fatal(err)
+	}
+	private, err := s.objects.ObjectStore.Put(strings.NewReader("outside the folder"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.scanOnce("partial")
+
+	for name, tt := range map[string]struct {
+		id   string
+		want bool
+	}{
+		"current revision":          {idOf("new"), true},
+		"old revision":              {idOf("old"), false},
+		"removed file":              {idOf("removed"), false},
+		"bytes of another file":     {idOf("shared"), true},
+		"file with a problem":       {idOf("still listed"), true},
+		"object outside folder":     {private, false},
+		"unknown object":            {newID(), false},
+		"file without a revision":   {"", false},
+		"wildcard instead of an ID": {"%", false},
+	} {
+		if got, err := s.Published(t.Context(), tt.id); err != nil || got != tt.want {
+			t.Errorf("%s: Published = %v, %v, want %v", name, got, err, tt.want)
+		}
+	}
+	// The bytes of an old revision stay on disk. Only the access ends.
+	if body, _, err := s.objects.OpenVerified(idOf("old")); err != nil {
+		t.Errorf("old revision: %v, want it still stored", err)
+	} else {
+		body.Close()
+	}
+}
+
+func TestReceiptsCountOnlyForTheirDestination(t *testing.T) {
+	s := newSourceTest(t)
+	s.write("a", "one")
+	s.run()
+	r := s.receipt("a", OutcomeSaved, "")
+	first, second := s.dest, newID()
+	want := func(when, state string, allSaved bool) {
+		t.Helper()
+		st := s.status()
+		if st.Files[0].State != state || st.AllSaved != allSaved {
+			t.Errorf("%s: %s, all saved %v, want %s, %v", when, st.Files[0].State, st.AllSaved, state, allSaved)
+		}
+	}
+	refused := func(when, from string) {
+		t.Helper()
+		if err := s.Source.Confirm(t.Context(), from, r); !errors.Is(err, ErrUnknownRevision) {
+			t.Errorf("%s: Confirm = %v, want %v", when, err, ErrUnknownRevision)
+		}
+	}
+	accept := func(dest string) {
+		t.Helper()
+		if err := s.AcceptReceiptsFrom(t.Context(), dest); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	refused("other destination", second)
+	s.confirm("a", OutcomeSaved, "")
+	want("after the receipt", OutcomeSaved, true)
+	accept(first)
+	want("same destination", OutcomeSaved, true)
+
+	accept("")
+	want("without a destination", stateWaiting, false)
+	refused("late receipt", first)
+	refused("empty destination", "")
+
+	accept(second)
+	refused("receipt of the previous destination", first)
+	if err := s.Source.Confirm(t.Context(), second, r); err != nil {
+		t.Fatal(err)
+	}
+	want("new destination", OutcomeSaved, true)
+}
+
+func TestEmptyFolderWithoutDestinationIsNotSaved(t *testing.T) {
+	s := newSourceTest(t)
+	s.run()
+	if !s.status().AllSaved {
+		t.Error("an empty folder with a destination is not saved")
+	}
+	if err := s.AcceptReceiptsFrom(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if s.status().AllSaved {
+		t.Error("an empty folder without a destination is saved")
+	}
+}
+
+func TestUnknownSenderDoesNotCountWithoutDestination(t *testing.T) {
+	s := newSourceTest(t)
+	s.write("a", "one")
+	s.run()
+	s.confirm("a", OutcomeSaved, "")
+	// The first schema had receipts but did not record who sent them.
+	if err := s.state.queries.SetReceiptsFrom(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	s.dest = ""
+	s.reopen()
+	s.run()
+	if st := s.status(); st.AllSaved || st.Files[0].State != stateWaiting {
+		t.Errorf("status = %+v, want the file waiting", st)
 	}
 }

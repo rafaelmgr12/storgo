@@ -24,7 +24,7 @@ var (
 type FolderSource interface {
 	Page(ctx context.Context, after string) (folder.Page, error)
 	Unconfirmed(ctx context.Context, after string) (folder.Page, error)
-	Confirm(ctx context.Context, r folder.Receipt) error
+	Confirm(ctx context.Context, from string, r folder.Receipt) error
 }
 
 // WithFolder returns a copy of t that offers source to the node named dest.
@@ -147,7 +147,7 @@ func (t Peer) serveReceipt(ctx context.Context, c io.Writer, raw []byte) {
 		fail("unknown revision")
 		return
 	}
-	switch err := t.folder.Confirm(ctx, r); {
+	switch err := t.folder.Confirm(ctx, t.folderDest, r); {
 	case err == nil:
 		_ = writeMessage(c, message{Type: "folder_receipt_ok", NodeID: t.nodeID})
 	case errors.Is(err, folder.ErrUnknownRevision):

@@ -87,12 +87,12 @@ packages to the table in [AGENTS.md](../../AGENTS.md).
 Add the publication check and the pairing ID to
 [internal/folder](../../internal/folder/source.go).
 
-- [ ] Accept the current revision. Refuse an old one, a removed file and an
+- [x] Accept the current revision. Refuse an old one, a removed file and an
   object outside the folder. Accept bytes shared by a removed and a listed file.
-- [ ] Refuse a receipt that arrives after the receipts were forgotten, in both
+- [x] Refuse a receipt that arrives after the receipts were forgotten, in both
   orders of the two transactions.
-- [ ] Without a device, `all_saved` is false even for an empty folder.
-- [ ] Open mode passes the existing tests with no changed assertions.
+- [x] Without a device, `all_saved` is false even for an empty folder.
+- [x] Open mode passes the existing tests with no changed assertions.
 
 ### 7. Peer authorization
 

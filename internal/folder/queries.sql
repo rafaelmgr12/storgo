@@ -37,6 +37,11 @@ SELECT path, revision, object_id, size FROM source_files
 WHERE listed = 1 AND revision > 0 AND path > sqlc.arg(after)
 ORDER BY path LIMIT sqlc.arg(page_size);
 
+-- name: IsPublished :one
+SELECT EXISTS (
+  SELECT 1 FROM source_files WHERE listed = 1 AND revision > 0 AND object_id = ?
+) AS published;
+
 -- name: ListUnconfirmed :many
 SELECT f.path, f.revision, f.object_id, f.size FROM source_files f
 JOIN source_revisions r ON r.path = f.path AND r.revision = f.revision

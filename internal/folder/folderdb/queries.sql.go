@@ -287,6 +287,19 @@ func (q *Queries) GetSourceRevision(ctx context.Context, arg GetSourceRevisionPa
 	return i, err
 }
 
+const isPublished = `-- name: IsPublished :one
+SELECT EXISTS (
+  SELECT 1 FROM source_files WHERE listed = 1 AND revision > 0 AND object_id = ?
+) AS published
+`
+
+func (q *Queries) IsPublished(ctx context.Context, objectID string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isPublished, objectID)
+	var published bool
+	err := row.Scan(&published)
+	return published, err
+}
+
 const listDestStatus = `-- name: ListDestStatus :many
 SELECT path, revision, object_id, delivered_id, outcome, reason, receipt_pending FROM dest_files WHERE path > ?1 ORDER BY path LIMIT ?2
 `

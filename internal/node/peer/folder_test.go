@@ -39,7 +39,10 @@ func (s *folderStub) Unconfirmed(_ context.Context, after string) (folder.Page, 
 	return s.page, s.err
 }
 
-func (s *folderStub) Confirm(_ context.Context, r folder.Receipt) error {
+func (s *folderStub) Confirm(_ context.Context, from string, r folder.Receipt) error {
+	if from != destID {
+		return errors.New("unexpected destination")
+	}
 	s.receipts = append(s.receipts, r)
 	return s.err
 }
