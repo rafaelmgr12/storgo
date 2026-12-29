@@ -31,7 +31,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | `internal/config` | Settings of `storgod` from `config.yaml` and the environment |
 | `internal/store` | Object integrity and publication on disk |
 | `internal/peerconn` | TCP connection lifetimes, deadlines and limits |
-| `internal/httpapi` | HTTP routes, logs and metrics |
+| `internal/httpapi` | HTTP routes, token check, logs and metrics |
 | `internal/apitoken` | Private file with the HTTP API token |
 | `pkg/p2p` | Public experimental messaging API |
 
