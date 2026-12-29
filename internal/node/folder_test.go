@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rafaelmgr12/storgo/internal/identity"
 )
 
 // logBuffer collects the JSON logs of a node while it runs.
@@ -42,9 +44,9 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-func identity(t *testing.T, root string) string {
+func loadID(t *testing.T, root string) string {
 	t.Helper()
-	id, err := LoadIdentity(root)
+	id, err := identity.Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +81,7 @@ func TestFolderSyncOptions(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "inner"), link); err != nil {
 		t.Fatal(err)
 	}
-	local, peer := identity(t, root), strings.Repeat("a", 64)
+	local, peer := loadID(t, root), strings.Repeat("a", 64)
 
 	source := Options{SyncSource: folder, SyncToID: peer}
 	dest := Options{SyncDest: folder, SyncFrom: "127.0.0.1:1", SyncFromID: peer}
@@ -132,7 +134,7 @@ func TestNodeWithoutRoleCreatesNoFolderState(t *testing.T) {
 
 func TestFolderReachesDestination(t *testing.T) {
 	rootA, rootB, dirA, dirB := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
-	idA, idB := identity(t, rootA), identity(t, rootB)
+	idA, idB := loadID(t, rootA), loadID(t, rootB)
 	name := "private-name.txt"
 	if err := os.WriteFile(filepath.Join(dirA, name), []byte("content"), 0600); err != nil {
 		t.Fatal(err)

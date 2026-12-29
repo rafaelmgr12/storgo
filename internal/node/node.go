@@ -1,3 +1,4 @@
+// Package node coordinates storage, peer service and replication.
 package node
 
 import (
@@ -11,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/rafaelmgr12/storgo/internal/catalog"
+	"github.com/rafaelmgr12/storgo/internal/identity"
 	"github.com/rafaelmgr12/storgo/internal/node/peer"
 	"github.com/rafaelmgr12/storgo/internal/node/pull"
 	"github.com/rafaelmgr12/storgo/internal/peerconn"
@@ -53,7 +55,7 @@ type Options struct {
 
 // NewWithOptions enables only the explicitly configured roles.
 func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node, error) {
-	id, err := LoadIdentity(root)
+	id, err := identity.Load(root)
 	if err != nil {
 		return nil, err
 	}

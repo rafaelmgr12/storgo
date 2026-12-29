@@ -21,6 +21,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | --- | --- |
 | `cmd/storgod` | Daemon and CLI. New features start here. |
 | `internal/node` | Startup, shutdown and wiring |
+| `internal/identity` | Node ID on disk |
 | `internal/node/peer` | Object protocol and wire messages |
 | `internal/node/pull` | Adapter between the peer protocol and the manager |
 | `internal/replication` | Scan scheduling through `Source` and `Local` |

@@ -386,7 +386,7 @@ and connects local storage to the distributed features.
 
 ### 6.3. Identity
 
-On first startup, [identity.go](../internal/node/identity.go) generates a
+On first startup, [identity.go](../internal/identity/identity.go) generates a
 random 32-byte identifier and encodes it as 64 hexadecimal characters.
 The node saves this identity to disk and reuses it across restarts.
 

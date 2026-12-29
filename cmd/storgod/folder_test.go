@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/folder"
-	"github.com/rafaelmgr12/storgo/internal/node"
+	"github.com/rafaelmgr12/storgo/internal/identity"
 )
 
 // TestMain lets the test binary act as storgod, so that these tests run and
@@ -41,7 +41,7 @@ func newFolderPair(t *testing.T) *folderPair {
 	p := &folderPair{t: t, rootA: t.TempDir(), rootB: t.TempDir(), dirA: t.TempDir(), dirB: t.TempDir()}
 	for root, id := range map[string]*string{p.rootA: &p.idA, p.rootB: &p.idB} {
 		var err error
-		if *id, err = node.LoadIdentity(root); err != nil {
+		if *id, err = identity.Load(root); err != nil {
 			t.Fatal(err)
 		}
 	}
