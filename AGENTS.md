@@ -30,7 +30,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | `internal/folder` | One-way folder sync: state, scanning, saving and recovery |
 | `internal/config` | Settings of `storgod` from `config.yaml` and the environment |
 | `internal/store` | Object integrity and publication on disk |
-| `internal/peerconn` | TCP connection lifetimes, deadlines and limits |
+| `internal/peerconn` | TCP and TLS connection lifetimes, deadlines and limits |
 | `internal/httpapi` | HTTP routes, token check, logs and metrics |
 | `internal/apitoken` | Private file with the HTTP API token |
 | `internal/privatefile` | Reading and replacing files that hold secrets |
