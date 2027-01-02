@@ -28,6 +28,9 @@ type Status struct {
 	FolderID string `json:"folder_id"`
 	// SeenFolderID is the new ID that waits for the operator of B.
 	SeenFolderID string `json:"seen_folder_id,omitempty"`
+	// Device is the short ID of the paired device, or empty without one. Open
+	// mode omits it.
+	Device *string `json:"device,omitempty"`
 	// ScannedAt is when the last finished scan or cycle started. A later edit
 	// is not covered.
 	ScannedAt *time.Time       `json:"scanned_at"`

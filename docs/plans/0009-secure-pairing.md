@@ -167,7 +167,7 @@ not set them yet.
 
 - [x] Change the pairing ID or the folder ID in one database only. The device
   loses access on the next request.
-- [ ] Pair two nodes in one process and deliver a file.
+- [x] Pair two nodes in one process and deliver a file.
 - [x] Release resources after each partial startup failure. No listener opens
   before the reconciliation.
 - [x] In open mode, no new file or goroutine appears.

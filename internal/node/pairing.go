@@ -44,19 +44,30 @@ var errNoAccess = errors.New("no access")
 
 // Authorize implements peer.Authorizer.
 func (s *sourcePairing) Authorize(ctx context.Context, fingerprint string) (peer.Authorization, error) {
-	device, err := s.db.Current(ctx)
+	device, err := s.access(ctx)
 	if err != nil {
 		return peer.Authorization{}, err
+	}
+	if device.Fingerprint != fingerprint {
+		return peer.Authorization{}, errNoAccess
+	}
+	return peer.Authorization{PairingID: device.PairingID, NodeID: device.NodeID, FolderID: device.FolderID}, nil
+}
+
+// access returns the device on which both databases agree.
+func (s *sourcePairing) access(ctx context.Context) (pairing.Device, error) {
+	device, err := s.db.Current(ctx)
+	if err != nil {
+		return pairing.Device{}, err
 	}
 	folderID, from, err := s.receipts.Binding(ctx)
 	if err != nil {
-		return peer.Authorization{}, err
+		return pairing.Device{}, err
 	}
-	if device.Fingerprint != fingerprint || device.State() != pairing.StatePaired ||
-		device.FolderID != folderID || device.PairingID != from {
-		return peer.Authorization{}, errNoAccess
+	if device.State() != pairing.StatePaired || device.FolderID != folderID || device.PairingID != from {
+		return pairing.Device{}, errNoAccess
 	}
-	return peer.Authorization{PairingID: device.PairingID, NodeID: device.NodeID, FolderID: folderID}, nil
+	return device, nil
 }
 
 // Invite opens an invite to the current folder. It returns
