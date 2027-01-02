@@ -29,7 +29,7 @@ type FolderSource interface {
 
 // WithFolder returns a copy of t that offers source to the node named dest.
 func (t Peer) WithFolder(source FolderSource, dest string) Peer {
-	t.folder, t.folderDest = source, dest
+	t.folder, t.folderDest, t.receiptsFrom = source, dest, dest
 	return t
 }
 
@@ -147,7 +147,7 @@ func (t Peer) serveReceipt(ctx context.Context, c io.Writer, raw []byte) {
 		fail("unknown revision")
 		return
 	}
-	switch err := t.folder.Confirm(ctx, t.folderDest, r); {
+	switch err := t.folder.Confirm(ctx, t.receiptsFrom, r); {
 	case err == nil:
 		_ = writeMessage(c, message{Type: "folder_receipt_ok", NodeID: t.nodeID})
 	case errors.Is(err, folder.ErrUnknownRevision):

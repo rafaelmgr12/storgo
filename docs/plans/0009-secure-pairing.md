@@ -108,12 +108,12 @@ Add the publication check and the pairing ID to
 
 ### 8. Peer authorization
 
-- [ ] Send every request type from an unknown, a paired and a revoked key, and
+- [x] Send every request type from an unknown, a paired and a revoked key, and
   with the node ID of another device. Compare the exact answers of the
   [authorization table](../tech-specs/0009-secure-pairing.md#5-messages-and-authorization).
-- [ ] Make each check fail and expect a refusal.
-- [ ] No error text contains a path or an internal error.
-- [ ] A `pending` or `suspended` device gets the same answers as an unknown one.
+- [x] Make each check fail and expect a refusal.
+- [x] No error text contains a path or an internal error.
+- [x] A `pending` or `suspended` device gets the same answers as an unknown one.
 
 ### 9. Destination errors
 
