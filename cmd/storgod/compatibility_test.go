@@ -289,3 +289,43 @@ func startPullBinary(t *testing.T, bin, root string, source *binaryNode) (*binar
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// TestPairedMarkerCompatibility checks that no version starts in open mode on
+// the data directory of a paired node. Older binaries are optional.
+func TestPairedMarkerCompatibility(t *testing.T) {
+	bins := map[string]string{"current": os.Args[0]}
+	for _, name := range []string{"BASELINE", "FOLDER_V1", "PREVIOUS_RUNNER", "CANDIDATE"} {
+		if bin := os.Getenv("STORGO_" + name + "_BIN"); bin != "" {
+			bins[name] = bin
+		}
+	}
+	for name, bin := range bins {
+		for _, sync := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/sync=%v", name, sync), func(t *testing.T) {
+				root, dir := t.TempDir(), t.TempDir()
+				path := filepath.Join(root, "node-id")
+				if err := os.WriteFile(path, []byte("paired\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				cmd := exec.CommandContext(ctx, bin, "serve")
+				cmd.Env = append(os.Environ(), "STORGO_TEST_AS_MAIN=1", "STORGO_DATA_DIR="+root,
+					"STORGO_HTTP_ADDR=127.0.0.1:0", "STORGO_P2P_ADDR=127.0.0.1:0")
+				if sync {
+					cmd.Env = append(cmd.Env, "STORGO_SYNC_SOURCE="+dir, "STORGO_SYNC_TO_ID="+strings.Repeat("a", 64))
+				}
+				out, err := cmd.CombinedOutput()
+				if err == nil || ctx.Err() != nil {
+					t.Errorf("serve = %v, %v, want an early failure\n%s", err, ctx.Err(), out)
+				}
+				if !bytes.Contains(out, []byte("invalid node identity")) && !bytes.Contains(out, []byte("leave-paired-mode")) {
+					t.Errorf("output = %q, want the identity error", out)
+				}
+				if got, err := os.ReadFile(path); err != nil || string(got) != "paired\n" {
+					t.Errorf("node-id = %q, %v, want the marker", got, err)
+				}
+			})
+		}
+	}
+}
