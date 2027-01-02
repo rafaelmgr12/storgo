@@ -90,7 +90,7 @@ Add the state changes of A and B on top of the queries.
 - [x] Expire an invite by elapsed time and by wall clock, with an injected clock.
   Replace one, restart with one open and use one twice.
 - [x] Race two devices for one code under the race detector. Exactly one pairs.
-- [ ] Send wrong secrets past the limit. The right one still pairs at once.
+- [x] Send wrong secrets past the limit. The right one still pairs at once.
 - [x] Fuzz the code parser. Reject a changed character and an oversized code.
 
 ### 7. Published objects and receipts
