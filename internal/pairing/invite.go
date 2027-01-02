@@ -12,11 +12,21 @@ import (
 	"github.com/rafaelmgr12/storgo/internal/store"
 )
 
-// InviteLife is how long a code works.
-const InviteLife = 10 * time.Minute
+const (
+	// InviteLife is how long a code works.
+	InviteLife = 10 * time.Minute
 
-// ErrRefused means that the code of a device does not work.
-var ErrRefused = errors.New("pairing refused")
+	wrongWindow = time.Minute
+	maxWrong    = 10
+)
+
+var (
+	// ErrRefused means that the code of a device does not work.
+	ErrRefused = errors.New("pairing refused")
+	// ErrIgnored is like ErrRefused after too many wrong codes. Close the
+	// connection without an answer.
+	ErrIgnored = errors.New("pairing ignored")
+)
 
 // Inviter admits one new device to the folder of a source. The open invite is
 // only in memory, so a restart ends it. It is safe for concurrent use.
@@ -29,8 +39,10 @@ type Inviter struct {
 	elapsed func() time.Duration
 
 	// mu is held during database writes, so that one code admits one device.
-	mu   sync.Mutex
-	open *invite
+	mu         sync.Mutex
+	open       *invite
+	wrong      int
+	wrongSince time.Duration
 }
 
 type invite struct {
@@ -86,7 +98,7 @@ type Request struct {
 // For the current device it returns that one instead, so a device can repeat
 // its request after losing an answer. folderID is the current folder.
 //
-// Wrong requests never end an invite. They return ErrRefused.
+// Wrong requests never end an invite. They return ErrRefused or ErrIgnored.
 func (i *Inviter) Admit(ctx context.Context, r Request, folderID string) (Device, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -101,11 +113,22 @@ func (i *Inviter) Admit(ctx context.Context, r Request, folderID string) (Device
 	got := sha256.Sum256(r.Secret)
 	if !i.valid() || subtle.ConstantTimeCompare(got[:], i.open.secret[:]) != 1 ||
 		i.open.folderID != folderID || !store.ValidObjectID(r.NodeID) || r.NodeID == i.nodeID {
-		return Device{}, ErrRefused
+		return Device{}, i.refuse()
 	}
 	if device, err = i.db.addPending(ctx, r.Fingerprint, r.NodeID, folderID); err != nil {
 		return Device{}, err
 	}
 	i.open = nil
 	return device, nil
+}
+
+func (i *Inviter) refuse() error {
+	if now := i.elapsed(); i.wrong == 0 || now-i.wrongSince >= wrongWindow {
+		i.wrong, i.wrongSince = 0, now
+	}
+	i.wrong++
+	if i.wrong > maxWrong {
+		return ErrIgnored
+	}
+	return ErrRefused
 }

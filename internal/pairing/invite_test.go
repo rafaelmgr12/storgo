@@ -121,6 +121,28 @@ func TestRestartEndsInvite(t *testing.T) {
 	i.wantRefused("after a restart", secret)
 }
 
+func TestWrongSecretsNeverBlockTheRightOne(t *testing.T) {
+	i := newInviteTest(t)
+	secret, _ := i.invite()
+	wrong := make([]byte, secretBytes)
+	for range maxWrong {
+		i.wantRefused("within the limit", wrong)
+	}
+	for range 3 {
+		if _, err := i.admit(wrong); !errors.Is(err, ErrIgnored) {
+			t.Errorf("above the limit: %v, want %v", err, ErrIgnored)
+		}
+	}
+	i.running += wrongWindow
+	i.wantRefused("in the next minute", wrong)
+	for range maxWrong {
+		_, _ = i.admit(wrong)
+	}
+	if _, err := i.admit(secret); err != nil {
+		t.Errorf("right secret above the limit: %v", err)
+	}
+}
+
 func TestOneCodeAdmitsOneOfManyDevices(t *testing.T) {
 	i := newInviteTest(t)
 	secret, _ := i.invite()
