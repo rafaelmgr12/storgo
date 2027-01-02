@@ -32,6 +32,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | `internal/store` | Object integrity and publication on disk |
 | `internal/peerconn` | TCP connection lifetimes, deadlines and limits |
 | `internal/httpapi` | HTTP routes, logs and metrics |
+| `internal/apitoken` | Private file with the HTTP API token |
 | `internal/privatefile` | Reading and replacing files that hold secrets |
 | `pkg/p2p` | Public experimental messaging API |
 
