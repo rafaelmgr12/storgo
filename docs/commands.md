@@ -76,9 +76,10 @@ assume the [default environment](v0.3.md#configuration). Make variables
 The catalog uses [numbered SQLite migrations](../internal/catalog/migrations)
 as the schema for both the publisher and [sqlc](../sqlc.yaml). The daemon
 embeds the SQL files and applies pending versions at publisher startup.
-`internal/folder` keeps `folder.db` in the same way, with its own `migrations`,
-`queries.sql` and generated `folderdb`. Generated Go files are committed so
-normal builds, Docker and tests need only the existing Go dependencies.
+`internal/folder` keeps `folder.db` and `internal/pairing` keeps `pairing.db` in
+the same way, each with its own `migrations`, `queries.sql` and generated
+package. Generated Go files are committed so normal builds, Docker and tests need
+only the existing Go dependencies.
 
 [golang-migrate](tech-specs/0008-golang-migrate.md) runs forward steps
 inside a single SQLite transaction per database. The daemon supplies

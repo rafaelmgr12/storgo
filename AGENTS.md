@@ -22,6 +22,7 @@ immutable objects by SHA-256 and copy them between explicit peers.
 | `cmd/storgod` | Daemon and CLI. New features start here. |
 | `internal/node` | Startup, shutdown and wiring |
 | `internal/identity` | Node ID, key and paired mode marker on disk |
+| `internal/pairing` | Paired devices: `pairing.db`, states, codes and invites |
 | `internal/node/peer` | Object protocol and wire messages |
 | `internal/node/pull` | Adapter between the peer protocol and the manager |
 | `internal/replication` | Scan scheduling through `Source` and `Local` |
@@ -52,8 +53,8 @@ experiment, which was removed. Do not extend them or reuse them in `storgod`.
 - Do not log object IDs, query strings or peer addresses in HTTP request logs.
 - Keep the wire protocol compatible with older nodes unless an accepted RFC
   says otherwise.
-- Never edit `internal/catalog/catalogdb` or `internal/folder/folderdb` by hand
-  or change an existing migration.
+- Never edit `internal/catalog/catalogdb`, `internal/folder/folderdb` or
+  `internal/pairing/pairingdb` by hand or change an existing migration.
 
 ## Working here
 

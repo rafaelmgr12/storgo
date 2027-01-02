@@ -28,3 +28,13 @@ sql:
             go_type: bool
           - column: dest_files.receipt_pending
             go_type: bool
+  - engine: sqlite
+    schema: internal/pairing/migrations
+    queries: internal/pairing/queries.sql
+    gen:
+      go:
+        package: pairingdb
+        out: internal/pairing/pairingdb
+        sql_package: database/sql
+        emit_empty_slices: true
+        omit_unused_structs: true
