@@ -128,10 +128,10 @@ Add the middleware, the address check and the client rules of
 [section 7](../tech-specs/0009-secure-pairing.md#7-http-and-cli-credentials) as
 options that `storgod` does not set yet.
 
-- [ ] List the routes from the router and expect 401 from each one except the two
+- [x] List the routes from the router and expect 401 from each one except the two
   exemptions, so a new route cannot be forgotten.
-- [ ] Rotate during requests. The old token fails on the next one.
-- [ ] Reject `0.0.0.0`, `::` and a LAN address. Accept `127.0.0.1` and `::1`.
+- [x] Rotate during requests. The old token fails on the next one.
+- [x] Reject `0.0.0.0`, `::` and a LAN address. Accept `127.0.0.1` and `::1`.
 - [ ] The client refuses a redirect, a plain remote URL, a symlink to a readable
   file and a readable file.
 
