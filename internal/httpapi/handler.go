@@ -18,8 +18,12 @@ type handler struct {
 	node *node.Node
 }
 
-func (h *handler) health(w http.ResponseWriter, _ *http.Request) {
-	respond(w, http.StatusOK, map[string]string{"status": "ok", "node_id": h.node.ID})
+func (h *handler) health(w http.ResponseWriter, r *http.Request) {
+	body := map[string]string{"status": "ok"}
+	if !anonymous(r) {
+		body["node_id"] = h.node.ID
+	}
+	respond(w, http.StatusOK, body)
 }
 
 func (h *handler) ready(w http.ResponseWriter, _ *http.Request) {
