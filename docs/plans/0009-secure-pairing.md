@@ -91,7 +91,7 @@ Add the state changes of A and B on top of the queries.
   Replace one, restart with one open and use one twice.
 - [ ] Race two devices for one code under the race detector. Exactly one pairs.
 - [ ] Send wrong secrets past the limit. The right one still pairs at once.
-- [ ] Fuzz the code parser. Reject a changed character and an oversized code.
+- [x] Fuzz the code parser. Reject a changed character and an oversized code.
 
 ### 7. Published objects and receipts
 
