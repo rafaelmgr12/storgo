@@ -107,6 +107,9 @@ func (s *Source) Status(ctx context.Context, after string) (Status, error) {
 		return Status{}, err
 	}
 	st.FolderID = b.FolderID
+	if b.ReceiptsFrom == "" {
+		st.AllSaved = false // Not even an empty folder has reached anyone.
+	}
 	st.Counts[stateNotSynced] = 0
 	for name, n := range map[string]int{
 		"ignored": last.ignored, "unsupported": last.unsupported, "symlinks": last.symlinks,

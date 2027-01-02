@@ -98,13 +98,13 @@ Add the state changes of A and B on top of the queries.
 Add the publication check and the pairing ID to
 [internal/folder](../../internal/folder/source.go).
 
-- [ ] Accept the current revision. Refuse an old one, a removed file, an object
+- [x] Accept the current revision. Refuse an old one, a removed file, an object
   outside the folder and another folder ID. Accept bytes shared by a removed and
   a listed file.
-- [ ] Refuse a receipt that arrives after the receipts were forgotten, in both
+- [x] Refuse a receipt that arrives after the receipts were forgotten, in both
   orders of the two transactions.
-- [ ] Without a device, `all_saved` is false even for an empty folder.
-- [ ] Open mode passes the existing tests with no changed assertions.
+- [x] Without a device, `all_saved` is false even for an empty folder.
+- [x] Open mode passes the existing tests with no changed assertions.
 
 ### 8. Peer authorization
 
