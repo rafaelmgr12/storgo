@@ -132,6 +132,12 @@ func (s *Source) IsPublished(ctx context.Context, folderID, objectID string) (bo
 	return s.state.queries.IsPublished(ctx, folderdb.IsPublishedParams{FolderID: folderID, ObjectID: objectID})
 }
 
+// Binding returns the ID of the folder and the sender whose receipts count.
+func (s *Source) Binding(ctx context.Context) (folderID, receiptsFrom string, err error) {
+	b, err := s.state.queries.GetBinding(ctx)
+	return b.FolderID, b.ReceiptsFrom, err
+}
+
 // AcceptReceiptsFrom makes the receipts of dest the only ones that count and
 // forgets those of any other destination. An empty dest accepts none.
 func (s *Source) AcceptReceiptsFrom(ctx context.Context, dest string) error {
