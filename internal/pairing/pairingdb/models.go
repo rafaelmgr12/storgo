@@ -3,3 +3,13 @@
 //   sqlc v1.31.1
 
 package pairingdb
+
+type Device struct {
+	PairingID   string
+	Fingerprint string
+	NodeID      string
+	FolderID    string
+	CreatedAt   int64
+	PairedAt    int64
+	RevokedAt   int64
+}
