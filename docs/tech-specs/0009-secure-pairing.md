@@ -329,6 +329,7 @@ constants, not settings.
 | `internal/pairing` | `pairing.go`, `invite.go`, `join.go`, `revoke.go`, `state.go`, `queries.sql`, `migrations/`, `pairingdb/` |
 | `internal/peerconn` | `listener.go`, `dialer.go`, `tls.go` |
 | `internal/node` | `pairing.go` authorizes and orders each change across databases. `recovery.go` reconciles at startup and runs the offline commands. |
+| `internal/privatefile` | Checks, reads and replaces the private files of `identity` and `apitoken` |
 | `internal/apitoken` | Reads and replaces the token file for the node and the CLI |
 | `internal/httpapi`, `internal/httpclient` | `auth.go` in each |
 
