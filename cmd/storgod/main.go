@@ -24,7 +24,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: storgod serve|put|get|replicate|fetch|share|unshare|sync-status|sync-accept [options]")
+		return errors.New("usage: storgod serve|put|get|replicate|fetch|share|unshare|sync-status|sync-accept|invite|pair|devices|revoke|address [options]")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -33,5 +33,5 @@ func run(args []string, out io.Writer) error {
 	if args[0] == "serve" {
 		return serve(ctx, args[1:], out)
 	}
-	return client(ctx, args, out)
+	return client(ctx, args, os.Stdin, out)
 }
