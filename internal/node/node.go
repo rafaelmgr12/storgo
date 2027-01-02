@@ -52,8 +52,8 @@ type Options struct {
 	// SyncDest, SyncFrom and SyncFromID receive the folder of one node.
 	SyncDest, SyncFrom, SyncFromID string
 	Logger                         *slog.Logger
-	// Paired accepts only keys that were approved, over TLS. Every other
-	// option but SyncSource and Logger must be empty.
+	// Paired accepts only keys that were approved, over TLS. SyncSource or
+	// SyncDest then selects the role, and every other option must be empty.
 	Paired bool
 }
 
@@ -167,6 +167,9 @@ func (n *Node) transfers() peer.Peer {
 	p := peer.New(n.ID, n.store, reader)
 	if n.folder.source != nil {
 		p = p.WithFolder(n.folder.source, n.folder.toID)
+	}
+	if n.paired != nil {
+		p = p.WithDial(noPlainDial)
 	}
 	return p
 }

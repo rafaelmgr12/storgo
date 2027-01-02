@@ -105,6 +105,30 @@ func TestInterruptedPairingFinishesBeforeListening(t *testing.T) {
 	}
 }
 
+func TestPairedModeRejectsConflictingOptions(t *testing.T) {
+	dir, id := t.TempDir(), strings.Repeat("a", 64)
+	root := t.TempDir()
+	for name, opts := range map[string]Options{
+		"two roles":       {SyncSource: dir, SyncDest: t.TempDir()},
+		"sync_to_id":      {SyncSource: dir, SyncToID: id},
+		"sync_from":       {SyncDest: dir, SyncFrom: "a:1"},
+		"sync_from_id":    {SyncDest: dir, SyncFromID: id},
+		"pull_from":       {PullFrom: "a:1"},
+		"pull_id":         {PullID: id},
+		"publish_catalog": {PublishCatalog: true},
+	} {
+		if _, err := startPairedNode(t, root, opts); err == nil {
+			t.Errorf("started with %s", name)
+		}
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Errorf("rejected options left %v, %v", entries, err)
+	}
+	if _, err := startPairedNode(t, root, Options{SyncSource: root}); err == nil {
+		t.Error("started with the data directory as the folder")
+	}
+}
+
 func TestOpenModeStaysAsItWas(t *testing.T) {
 	root := t.TempDir()
 	n := startNode(t, root, Options{SyncSource: t.TempDir(), SyncToID: deviceID})
@@ -119,5 +143,19 @@ func TestOpenModeStaysAsItWas(t *testing.T) {
 		if !slices.Contains([]string{"node-id", "folder.db", "folder.db-journal", "storage"}, e.Name()) {
 			t.Errorf("open mode created %s", e.Name())
 		}
+	}
+}
+
+func TestPairedNodeSendsNothingInPlain(t *testing.T) {
+	other := startNode(t, t.TempDir(), Options{})
+	n, err := startPairedNode(t, t.TempDir(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := n.PeerID(t.Context(), other.Addr()); err == nil {
+		t.Errorf("a paired node got the ID %s over a plain connection", id)
+	}
+	if id, err := other.PeerID(t.Context(), n.Addr()); err == nil {
+		t.Errorf("an open node got the ID %s of a paired node", id)
 	}
 }
