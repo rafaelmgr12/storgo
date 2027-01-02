@@ -24,6 +24,13 @@ const MaxObjectSize int64 = 64 << 20
 // ErrFetchRejected means that the peer answered without the requested object.
 var ErrFetchRejected = errors.New("fetch rejected")
 
+var (
+	// ErrNotPaired means that the peer gives no access to the key of this node.
+	ErrNotPaired = errors.New("not paired")
+	// ErrNotPublished means that the peer does not offer an object right now.
+	ErrNotPublished = errors.New("not published")
+)
+
 // CatalogReader lists the selected IDs visible to peers.
 type CatalogReader interface {
 	List(ctx context.Context, after string) (catalog.Page, error)
@@ -44,6 +51,12 @@ type Peer struct {
 // New binds a node identity and its storage. A nil reader disables publishing.
 func New(id string, objects Store, reader CatalogReader) Peer {
 	return Peer{nodeID: id, store: objects, catalog: reader, dial: peerconn.DialTCP}
+}
+
+// WithDial returns a copy of t that connects to peers with dial.
+func (t Peer) WithDial(dial peerconn.DialFunc) Peer {
+	t.dial = dial
+	return t
 }
 
 // Serve handles one request. The caller owns the connection.
@@ -173,6 +186,14 @@ func (t Peer) fetch(ctx context.Context, addr, id, expected string, size int64) 
 		}
 		if m.Type == "object" && expected != "" && m.NodeID != expected {
 			return ErrSourceChanged
+		}
+		if m.Type == "error" {
+			switch m.Error {
+			case "not paired":
+				return ErrNotPaired
+			case "not published":
+				return ErrNotPublished
+			}
 		}
 		if m.Type != "object" || m.ID != id {
 			return fmt.Errorf("%w: %s", ErrFetchRejected, m.Error)
