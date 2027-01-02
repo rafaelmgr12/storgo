@@ -16,8 +16,9 @@ import (
 // Client streams successful responses to the supplied writer and can be
 // reused concurrently. Callers retain ownership of their readers and writers.
 type Client struct {
-	base string
-	http *http.Client
+	base  string
+	http  *http.Client
+	token string
 }
 
 // Middleware wraps an HTTP transport. The returned transport must be safe
@@ -117,6 +118,9 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader, ou
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return err
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

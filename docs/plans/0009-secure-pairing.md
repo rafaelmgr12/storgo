@@ -132,7 +132,7 @@ options that `storgod` does not set yet.
   exemptions, so a new route cannot be forgotten.
 - [x] Rotate during requests. The old token fails on the next one.
 - [x] Reject `0.0.0.0`, `::` and a LAN address. Accept `127.0.0.1` and `::1`.
-- [ ] The client refuses a redirect, a plain remote URL, a symlink to a readable
+- [x] The client refuses a redirect, a plain remote URL, a symlink to a readable
   file and a readable file.
 
 This step needs three PRs to stay within the limit: the token file, the server
