@@ -28,6 +28,7 @@ type Config struct {
 	SyncFrom       string `mapstructure:"sync_from"`
 	SyncFromID     string `mapstructure:"sync_from_id"`
 	APIURL         string `mapstructure:"api"`
+	APITokenFile   string `mapstructure:"api_token_file"`
 }
 
 // Default returns the settings used when nothing else is configured. Both
@@ -59,6 +60,7 @@ func Load(path string) (Config, error) {
 	v.SetDefault("sync_from", def.SyncFrom)
 	v.SetDefault("sync_from_id", def.SyncFromID)
 	v.SetDefault("api", def.APIURL)
+	v.SetDefault("api_token_file", def.APITokenFile)
 
 	if path == "" {
 		_, err := os.Stat(DefaultFile)
@@ -116,6 +118,7 @@ func bindEnv(v *viper.Viper) error {
 		{"sync_from", "STORGO_SYNC_FROM"},
 		{"sync_from_id", "STORGO_SYNC_FROM_ID"},
 		{"api", "STORGO_API_URL"},
+		{"api_token_file", "STORGO_API_TOKEN_FILE"},
 	} {
 		if err := v.BindEnv(b.key, b.name); err != nil {
 			return err

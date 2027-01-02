@@ -14,7 +14,7 @@ func clearEnv(t *testing.T) {
 		"STORGO_DATA_DIR", "STORGO_HTTP_ADDR", "STORGO_P2P_ADDR",
 		"STORGO_PUBLISH_CATALOG", "STORGO_PULL_FROM", "STORGO_PULL_ID",
 		"STORGO_SYNC_SOURCE", "STORGO_SYNC_TO_ID", "STORGO_SYNC_DEST",
-		"STORGO_SYNC_FROM", "STORGO_SYNC_FROM_ID", "STORGO_API_URL",
+		"STORGO_SYNC_FROM", "STORGO_SYNC_FROM_ID", "STORGO_API_URL", "STORGO_API_TOKEN_FILE",
 	} {
 		t.Setenv(name, "")
 	}
@@ -38,6 +38,7 @@ p2p: 127.0.0.1:2
 publish_catalog: true
 pull_from: file:7000
 api: http://file:8080
+api_token_file: file-token
 `)
 	t.Setenv("STORGO_HTTP_ADDR", "127.0.0.1:3")
 	t.Setenv("STORGO_PUBLISH_CATALOG", "false")
@@ -50,6 +51,7 @@ api: http://file:8080
 	want := Config{
 		DataDir: "file-data", HTTPAddr: "127.0.0.1:3", P2PAddr: "127.0.0.1:2",
 		PullFrom: "file:7000", PullID: "env-id", APIURL: "http://file:8080",
+		APITokenFile: "file-token",
 	}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
