@@ -73,8 +73,8 @@ Add the schema, migrations and sqlc queries of
 [section 4](../tech-specs/0009-secure-pairing.md#4-pairing-state).
 Add the new package to the table in [AGENTS.md](../../AGENTS.md).
 
-- [ ] Reopen the database. Reject another key in `self` and a newer schema.
-- [ ] Reject a second device while one is `pending` or `paired`.
+- [x] Reopen the database. Reject another key in `self` and a newer schema.
+- [x] Reject a second device while one is `pending` or `paired`.
 
 ### 5. Pairing states
 
