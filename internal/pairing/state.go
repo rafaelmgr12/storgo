@@ -16,6 +16,7 @@ const (
 	StatePending = "pending"
 	StatePaired  = "paired"
 	StateRevoked = "revoked"
+	StateJoining = "joining" // Only on the destination, until the source answers.
 )
 
 var (

@@ -20,6 +20,7 @@ type message struct {
 	ID     string `json:"id,omitempty"`
 	Size   int64  `json:"size,omitempty"`
 	Error  string `json:"error,omitempty"`
+	Secret string `json:"secret,omitempty"` // Only in a pair request.
 }
 
 func writeMessage(w io.Writer, m message) error {
