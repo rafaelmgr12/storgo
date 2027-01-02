@@ -97,6 +97,36 @@ func (q *Queries) ListDevices(ctx context.Context) ([]Device, error) {
 	return items, nil
 }
 
+const markPaired = `-- name: MarkPaired :execrows
+UPDATE devices SET paired_at = ?1
+WHERE pairing_id = ?2 AND paired_at = 0 AND revoked_at = 0
+`
+
+type MarkPairedParams struct {
+	PairedAt  int64
+	PairingID string
+}
+
+func (q *Queries) MarkPaired(ctx context.Context, arg MarkPairedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markPaired, arg.PairedAt, arg.PairingID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const revokeCurrent = `-- name: RevokeCurrent :execrows
+UPDATE devices SET revoked_at = ?1 WHERE revoked_at = 0
+`
+
+func (q *Queries) RevokeCurrent(ctx context.Context, revokedAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, revokeCurrent, revokedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setSelf = `-- name: SetSelf :exec
 INSERT INTO self (id, fingerprint) VALUES (1, ?)
 ON CONFLICT (id) DO UPDATE SET fingerprint = excluded.fingerprint

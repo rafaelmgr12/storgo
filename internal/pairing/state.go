@@ -107,6 +107,23 @@ func (d *DB) addPending(ctx context.Context, fingerprint, nodeID, folderID strin
 	return added, err
 }
 
+// MarkPaired gives access to a pending device. Call it only after the receipts
+// belong to its pairing ID. Repeating it changes nothing. It returns
+// ErrNoDevice if the device was revoked meanwhile.
+func (d *DB) MarkPaired(ctx context.Context, pairingID string) error {
+	return d.update(ctx, func(q *pairingdb.Queries) error {
+		device, err := current(ctx, q)
+		if err != nil {
+			return err
+		}
+		if device.PairingID != pairingID {
+			return ErrNoDevice
+		}
+		_, err = q.MarkPaired(ctx, pairingdb.MarkPairedParams{PairingID: pairingID, PairedAt: d.now().Unix()})
+		return err
+	})
+}
+
 // newID returns 32 random bytes in hexadecimal.
 func newID() string {
 	var b [32]byte
