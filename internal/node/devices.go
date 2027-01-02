@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/rafaelmgr12/storgo/internal/folder"
 	"github.com/rafaelmgr12/storgo/internal/pairing"
 )
 
@@ -153,4 +154,41 @@ func timeOrNil(t time.Time) *time.Time {
 	}
 	t = t.UTC()
 	return &t
+}
+
+// pairedDevice returns the short ID of the peer that has access, or an empty
+// string.
+func (n *Node) pairedDevice(ctx context.Context) (string, error) {
+	switch {
+	case n.paired.source != nil:
+		device, err := n.paired.source.access(ctx)
+		if errors.Is(err, errNoAccess) || errors.Is(err, pairing.ErrNoDevice) {
+			return "", nil
+		}
+		return pairing.DeviceID(device.Fingerprint), err
+	case n.paired.dest != nil:
+		r, err := n.paired.db.Remote(ctx)
+		if errors.Is(err, pairing.ErrNotJoined) || err == nil && r.Attempt != nil {
+			return "", nil
+		}
+		return pairing.DeviceID(r.Fingerprint), err
+	}
+	return "", nil
+}
+
+// SyncStatus reports the configured role and the files after one path. In
+// paired mode, nothing counts as saved without a paired device.
+func (n *Node) SyncStatus(ctx context.Context, after string) (folder.Status, error) {
+	if n.paired == nil {
+		return n.folder.status(ctx, after)
+	}
+	// Read the device first. A revocation after that forgets the receipts.
+	device, err := n.pairedDevice(ctx)
+	if err != nil {
+		return folder.Status{}, err
+	}
+	st, err := n.folder.status(ctx, after)
+	st.Device = &device
+	st.AllSaved = st.AllSaved && device != ""
+	return st, err
 }

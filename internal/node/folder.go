@@ -163,13 +163,12 @@ func (f *folderSync) close() error {
 // ErrNoFolder means that the requested role of folder sync is off.
 var ErrNoFolder = errors.New("folder sync role not configured")
 
-// SyncStatus reports the configured role and the files after one path.
-func (n *Node) SyncStatus(ctx context.Context, after string) (folder.Status, error) {
+func (f *folderSync) status(ctx context.Context, after string) (folder.Status, error) {
 	switch {
-	case n.folder.source != nil:
-		return n.folder.source.Status(ctx, after)
-	case n.folder.dest != nil:
-		return n.folder.dest.Status(ctx, after)
+	case f.source != nil:
+		return f.source.Status(ctx, after)
+	case f.dest != nil:
+		return f.dest.Status(ctx, after)
 	}
 	return folder.Status{}, ErrNoFolder
 }
