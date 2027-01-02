@@ -13,13 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rafaelmgr12/storgo/internal/identity"
 	"github.com/rafaelmgr12/storgo/internal/store"
 	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
 
 func TestSourceOptions(t *testing.T) {
 	root := t.TempDir()
-	local, err := LoadIdentity(root)
+	local, err := identity.Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}

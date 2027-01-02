@@ -387,7 +387,7 @@ o armazenamento local às funcionalidades distribuídas.
 
 ### 6.3. Identity
 
-Na primeira inicialização, [identity.go](../internal/node/identity.go) gera um
+Na primeira inicialização, [identity.go](../internal/identity/identity.go) gera um
 identificador aleatório de 32 bytes, representado por 64 caracteres hexadecimais.
 O nó salva a identidade em disco e a reutiliza após reinicializações.
 

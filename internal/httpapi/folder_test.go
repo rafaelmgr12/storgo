@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/folder"
+	"github.com/rafaelmgr12/storgo/internal/identity"
 	"github.com/rafaelmgr12/storgo/internal/node"
 )
 
@@ -67,11 +68,11 @@ func TestSyncRoutesWithoutRole(t *testing.T) {
 
 func TestSyncStatusAndAccept(t *testing.T) {
 	rootA, rootB, dirA, dirB := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
-	idA, err := node.LoadIdentity(rootA)
+	idA, err := identity.Load(rootA)
 	if err != nil {
 		t.Fatal(err)
 	}
-	idB, err := node.LoadIdentity(rootB)
+	idB, err := identity.Load(rootB)
 	if err != nil {
 		t.Fatal(err)
 	}
