@@ -133,7 +133,7 @@ func TestEnteringPairedModeCanStopAnywhere(t *testing.T) {
 func TestSharedCredentialsAreRefused(t *testing.T) {
 	root := t.TempDir()
 	openPaired(t, root).Close()
-	if err := os.Chmod(credentials(root), 0755); err != nil {
+	if err := os.Chmod(CredentialsDir(root), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := OpenPaired(root); err == nil {

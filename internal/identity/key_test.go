@@ -11,7 +11,7 @@ import (
 
 func newKey(t *testing.T, root string) (nodeID, fingerprint string) {
 	t.Helper()
-	if err := os.Mkdir(credentials(root), 0700); err != nil {
+	if err := os.Mkdir(CredentialsDir(root), 0700); err != nil {
 		t.Fatal(err)
 	}
 	nodeID = newID()

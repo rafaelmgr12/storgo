@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -19,7 +18,7 @@ func Load(root string) (string, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
 	}
-	path := filepath.Join(root, "node-id")
+	path := nodeIDPath(root)
 	id, err := read(path)
 	if err == nil {
 		return id, nil
@@ -53,13 +52,7 @@ func Load(root string) (string, error) {
 		}
 		return "", err
 	}
-	dir, err := os.Open(root)
-	if err != nil {
-		return "", err
-	}
-	syncErr := dir.Sync()
-	closeErr := dir.Close()
-	if err := errors.Join(syncErr, closeErr); err != nil {
+	if err := syncDir(root); err != nil {
 		return "", fmt.Errorf("sync identity directory: %w", err)
 	}
 	return id, nil

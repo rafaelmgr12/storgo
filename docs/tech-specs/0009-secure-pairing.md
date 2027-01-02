@@ -325,7 +325,7 @@ constants, not settings.
 
 | Package | Files |
 | --- | --- |
-| `internal/identity` | `identity.go`, `key.go`, `marker.go`, `lock.go` |
+| `internal/identity` | `identity.go`, `key.go`, `marker.go`, `lock.go`, `reset.go` |
 | `internal/pairing` | `pairing.go`, `code.go`, `invite.go`, `join.go`, `revoke.go`, `state.go`, `queries.sql`, `migrations/`, `pairingdb/` |
 | `internal/peerconn` | `listener.go`, `dialer.go`, `tls.go` |
 | `internal/node` | `pairing.go` authorizes and orders each change across databases. `recovery.go` reconciles at startup and runs the offline commands. |
