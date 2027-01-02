@@ -174,11 +174,11 @@ not set them yet.
 
 ### 13. HTTP routes
 
-- [ ] Compare each status of the
+- [x] Compare each status of the
   [operator contract](../tech-specs/0009-secure-pairing.md#1-operator-contract).
   In open mode, the new routes return 404.
-- [ ] In paired mode, `/replicate`, `/fetch` and `/reconcile` return 404.
-- [ ] Capture the logs and check that no secret, ID, path or address appears.
+- [x] In paired mode, `/replicate`, `/fetch` and `/reconcile` return 404.
+- [x] Capture the logs and check that no secret, ID, path or address appears.
 
 ### 14. CLI commands
 

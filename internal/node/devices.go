@@ -50,6 +50,12 @@ type Device struct {
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 }
 
+// Paired reports whether the node accepts only approved devices.
+func (n *Node) Paired() bool { return n.paired != nil }
+
+// TokenFile returns where a node in paired mode keeps its HTTP API token.
+func (n *Node) TokenFile() string { return TokenPath(n.root) }
+
 // Invite creates a single-use code for one new device. Without an address, the
 // code names the one that this node listens on.
 func (n *Node) Invite(ctx context.Context, address string) (Invitation, error) {

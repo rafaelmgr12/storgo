@@ -9,7 +9,8 @@ import (
 	"github.com/rafaelmgr12/storgo/internal/node"
 )
 
-// NewHandler exposes a node on a trusted network without authentication.
+// NewHandler exposes a node. In open mode it needs a trusted network, because
+// it authenticates nobody. In paired mode every route needs the API token.
 // Middleware runs in registration order before dispatch.
 func NewHandler(n *node.Node, middleware ...func(http.Handler) http.Handler) http.Handler {
 	return newRouter(n, nil, middleware...)
@@ -32,6 +33,9 @@ func newRouter(n *node.Node, m *metrics, middleware ...func(http.Handler) http.H
 		r.Use(m.observe)
 	}
 	r.Use(middleware...)
+	if n.Paired() {
+		r.Use(RequireToken(n.TokenFile()))
+	}
 	r.Use(routeRequest)
 	r.NotFound(notFound)
 
@@ -57,6 +61,11 @@ func newRouter(n *node.Node, m *metrics, middleware ...func(http.Handler) http.H
 	r.HandleFunc("/catalog/*", h.selection)
 	r.HandleFunc("/sync/source/*", h.syncAccept)
 	r.HandleFunc("/objects/*", withID(http.MethodGet, h.get))
+	if n.Paired() {
+		h.pairingRoutes(r, fixed)
+		return r
+	}
+	// These connect to any address, without authentication.
 	r.HandleFunc("/replicate/*", withID(http.MethodPost, transfer(n.Replicate)))
 	r.HandleFunc("/fetch/*", withID(http.MethodPost, transfer(n.Fetch)))
 	r.HandleFunc("/reconcile/*", withID(http.MethodPost, h.reconcile))
