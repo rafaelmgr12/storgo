@@ -80,9 +80,9 @@ Add the new package to the table in [AGENTS.md](../../AGENTS.md).
 
 Add the state changes of A and B on top of the queries.
 
-- [ ] Try every change from every state. Only those of the RFC diagram work.
+- [x] Try every change from every state. Only those of the RFC diagram work.
 - [x] Revoke, reopen and expect the key to stay revoked. Repeat the revocation.
-- [ ] A reply for a replaced, canceled or finished attempt changes nothing, in
+- [x] A reply for a replaced, canceled or finished attempt changes nothing, in
   both orders of the two transactions.
 
 ### 6. Invites and attempts

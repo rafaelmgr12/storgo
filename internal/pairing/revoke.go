@@ -2,6 +2,7 @@ package pairing
 
 import (
 	"context"
+	"errors"
 
 	"github.com/rafaelmgr12/storgo/internal/pairing/pairingdb"
 )
@@ -28,4 +29,23 @@ func (d *DB) Revoke(ctx context.Context, deviceID string) (string, error) {
 		return ErrNoDevice
 	})
 	return fingerprint, err
+}
+
+// Reset ends every pairing in the database at path and lets it adopt another
+// key. It creates the database if it is missing.
+func Reset(ctx context.Context, path string) error {
+	d, err := open(ctx, path)
+	if err != nil {
+		return err
+	}
+	err = d.update(ctx, func(q *pairingdb.Queries) error {
+		if _, err := q.RevokeCurrent(ctx, d.now().Unix()); err != nil {
+			return err
+		}
+		if _, err := q.DeleteRemote(ctx); err != nil {
+			return err
+		}
+		return q.SetSelf(ctx, "")
+	})
+	return errors.Join(err, d.Close())
 }

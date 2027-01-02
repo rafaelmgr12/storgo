@@ -32,6 +32,48 @@ func (q *Queries) AddDevice(ctx context.Context, arg AddDeviceParams) error {
 	return err
 }
 
+const deleteRemote = `-- name: DeleteRemote :execrows
+DELETE FROM remote
+`
+
+func (q *Queries) DeleteRemote(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRemote)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const dropAttempt = `-- name: DropAttempt :execrows
+DELETE FROM remote WHERE attempt_id = ? AND state = 'joining'
+`
+
+func (q *Queries) DropAttempt(ctx context.Context, attemptID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dropAttempt, attemptID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const finishAttempt = `-- name: FinishAttempt :execrows
+UPDATE remote SET state = 'paired', node_id = ?1, secret = x''
+WHERE attempt_id = ?2 AND state = 'joining'
+`
+
+type FinishAttemptParams struct {
+	NodeID    string
+	AttemptID string
+}
+
+func (q *Queries) FinishAttempt(ctx context.Context, arg FinishAttemptParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishAttempt, arg.NodeID, arg.AttemptID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getCurrentDevice = `-- name: GetCurrentDevice :one
 SELECT pairing_id, fingerprint, node_id, folder_id, created_at, paired_at, revoked_at FROM devices WHERE revoked_at = 0
 `
@@ -47,6 +89,35 @@ func (q *Queries) GetCurrentDevice(ctx context.Context) (Device, error) {
 		&i.CreatedAt,
 		&i.PairedAt,
 		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getRemote = `-- name: GetRemote :one
+SELECT attempt_id, state, address, fingerprint, node_id, secret, created_at FROM remote WHERE id = 1
+`
+
+type GetRemoteRow struct {
+	AttemptID   string
+	State       string
+	Address     string
+	Fingerprint string
+	NodeID      string
+	Secret      []byte
+	CreatedAt   int64
+}
+
+func (q *Queries) GetRemote(ctx context.Context) (GetRemoteRow, error) {
+	row := q.db.QueryRowContext(ctx, getRemote)
+	var i GetRemoteRow
+	err := row.Scan(
+		&i.AttemptID,
+		&i.State,
+		&i.Address,
+		&i.Fingerprint,
+		&i.NodeID,
+		&i.Secret,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -121,6 +192,48 @@ UPDATE devices SET revoked_at = ?1 WHERE revoked_at = 0
 
 func (q *Queries) RevokeCurrent(ctx context.Context, revokedAt int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, revokeCurrent, revokedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setAddress = `-- name: SetAddress :execrows
+UPDATE remote SET address = ? WHERE id = 1
+`
+
+func (q *Queries) SetAddress(ctx context.Context, address string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAddress, address)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setAttempt = `-- name: SetAttempt :execrows
+INSERT INTO remote (id, attempt_id, state, address, fingerprint, node_id, secret, created_at)
+VALUES (1, ?, 'joining', ?, ?, '', ?, ?)
+ON CONFLICT (id) DO UPDATE SET attempt_id = excluded.attempt_id, address = excluded.address,
+  fingerprint = excluded.fingerprint, secret = excluded.secret, created_at = excluded.created_at
+WHERE state = 'joining'
+`
+
+type SetAttemptParams struct {
+	AttemptID   string
+	Address     string
+	Fingerprint string
+	Secret      []byte
+	CreatedAt   int64
+}
+
+func (q *Queries) SetAttempt(ctx context.Context, arg SetAttemptParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAttempt,
+		arg.AttemptID,
+		arg.Address,
+		arg.Fingerprint,
+		arg.Secret,
+		arg.CreatedAt,
+	)
 	if err != nil {
 		return 0, err
 	}
