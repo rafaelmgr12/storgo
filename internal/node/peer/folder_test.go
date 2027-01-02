@@ -2,6 +2,7 @@ package peer
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ type folderStub struct {
 	page     folder.Page
 	err      error
 	after    string
+	from     string // Expected sender. Empty means destID.
 	receipts []folder.Receipt
 }
 
@@ -40,7 +42,7 @@ func (s *folderStub) Unconfirmed(_ context.Context, after string) (folder.Page, 
 }
 
 func (s *folderStub) Confirm(_ context.Context, from string, r folder.Receipt) error {
-	if from != destID {
+	if from != cmp.Or(s.from, destID) {
 		return errors.New("unexpected destination")
 	}
 	s.receipts = append(s.receipts, r)
@@ -50,19 +52,28 @@ func (s *folderStub) Confirm(_ context.Context, from string, r folder.Receipt) e
 // serveFrame returns the reply of p to one raw request.
 func serveFrame(t *testing.T, p Peer, request string) string {
 	t.Helper()
+	return string(serveWith(t, request, func(rw io.ReadWriter) { p.Serve(t.Context(), rw) }))
+}
+
+// serveWith returns everything in the first reply of serve, or nil without one.
+func serveWith(t *testing.T, request string, serve func(io.ReadWriter)) []byte {
+	t.Helper()
 	var in, out bytes.Buffer
 	if err := p2p.WriteFrame(&in, []byte(request)); err != nil {
 		t.Fatal(err)
 	}
-	p.Serve(t.Context(), struct {
+	serve(struct {
 		io.Reader
 		io.Writer
 	}{&in, &out})
+	if out.Len() == 0 {
+		return nil
+	}
 	reply, err := p2p.ReadFrame(&out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(reply)
+	return reply
 }
 
 func errorReply(reason string) string {

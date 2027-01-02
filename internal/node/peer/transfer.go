@@ -36,8 +36,9 @@ type Peer struct {
 	store   Store
 	dial    peerconn.DialFunc
 
-	folder     FolderSource
-	folderDest string
+	folder       FolderSource
+	folderDest   string // The only node that may read folder.
+	receiptsFrom string // Sender recorded with its receipts.
 }
 
 // New binds a node identity and its storage. A nil reader disables publishing.
@@ -96,11 +97,15 @@ func (t Peer) sendObject(w io.Writer, id string) error {
 		return err
 	}
 	defer r.Close()
+	return t.sendBody(w, id, r, size)
+}
+
+func (t Peer) sendBody(w io.Writer, id string, r io.Reader, size int64) error {
 	// Once a header starts, any further frame would be read as payload.
 	if err := writeMessage(w, message{Type: "object", ID: id, Size: size, NodeID: t.nodeID}); err != nil {
 		return err
 	}
-	_, err = io.CopyN(w, r, size)
+	_, err := io.CopyN(w, r, size)
 	return err
 }
 
