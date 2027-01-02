@@ -8,6 +8,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/pairing/pairingdb"
 	"github.com/rafaelmgr12/storgo/internal/sqlitedb"
@@ -23,6 +24,7 @@ var ErrOtherKey = errors.New("pairings belong to another node key")
 type DB struct {
 	db      *sql.DB
 	queries *pairingdb.Queries
+	now     func() time.Time
 }
 
 // Open opens the database at path for the node whose key has the given
@@ -46,7 +48,7 @@ func open(ctx context.Context, path string) (*DB, error) {
 	if err := sqlitedb.Migrate(ctx, db, migrations); err != nil {
 		return nil, errors.Join(fmt.Errorf("pairing schema: %w", err), db.Close())
 	}
-	return &DB{db: db, queries: pairingdb.New(db)}, nil
+	return &DB{db: db, queries: pairingdb.New(db), now: time.Now}, nil
 }
 
 // Close closes the database.

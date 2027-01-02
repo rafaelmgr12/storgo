@@ -9,6 +9,48 @@ import (
 	"context"
 )
 
+const addDevice = `-- name: AddDevice :exec
+INSERT INTO devices (pairing_id, fingerprint, node_id, folder_id, created_at) VALUES (?, ?, ?, ?, ?)
+`
+
+type AddDeviceParams struct {
+	PairingID   string
+	Fingerprint string
+	NodeID      string
+	FolderID    string
+	CreatedAt   int64
+}
+
+func (q *Queries) AddDevice(ctx context.Context, arg AddDeviceParams) error {
+	_, err := q.db.ExecContext(ctx, addDevice,
+		arg.PairingID,
+		arg.Fingerprint,
+		arg.NodeID,
+		arg.FolderID,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const getCurrentDevice = `-- name: GetCurrentDevice :one
+SELECT pairing_id, fingerprint, node_id, folder_id, created_at, paired_at, revoked_at FROM devices WHERE revoked_at = 0
+`
+
+func (q *Queries) GetCurrentDevice(ctx context.Context) (Device, error) {
+	row := q.db.QueryRowContext(ctx, getCurrentDevice)
+	var i Device
+	err := row.Scan(
+		&i.PairingID,
+		&i.Fingerprint,
+		&i.NodeID,
+		&i.FolderID,
+		&i.CreatedAt,
+		&i.PairedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const getSelf = `-- name: GetSelf :one
 SELECT fingerprint FROM self WHERE id = 1
 `
@@ -18,6 +60,41 @@ func (q *Queries) GetSelf(ctx context.Context) (string, error) {
 	var fingerprint string
 	err := row.Scan(&fingerprint)
 	return fingerprint, err
+}
+
+const listDevices = `-- name: ListDevices :many
+SELECT pairing_id, fingerprint, node_id, folder_id, created_at, paired_at, revoked_at FROM devices ORDER BY revoked_at = 0 DESC, created_at DESC, pairing_id
+`
+
+func (q *Queries) ListDevices(ctx context.Context) ([]Device, error) {
+	rows, err := q.db.QueryContext(ctx, listDevices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Device{}
+	for rows.Next() {
+		var i Device
+		if err := rows.Scan(
+			&i.PairingID,
+			&i.Fingerprint,
+			&i.NodeID,
+			&i.FolderID,
+			&i.CreatedAt,
+			&i.PairedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setSelf = `-- name: SetSelf :exec
