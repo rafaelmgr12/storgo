@@ -98,6 +98,8 @@ func (e *remoteError) class() string {
 	switch {
 	case errors.Is(e.err, ErrIdentity):
 		return "identity"
+	case errors.Is(e.err, ErrNotPaired):
+		return "not_paired"
 	case errors.Is(e.err, ErrProtocol):
 		return "protocol"
 	case errors.Is(e.err, ErrUnavailable):
@@ -263,8 +265,13 @@ func (d *Dest) handle(ctx context.Context, root *os.Root, folderID string, e Ent
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if errors.Is(err, ErrIdentity) {
+		if lostSource(err) {
 			return &remoteError{err}
+		}
+		if errors.Is(err, ErrChanged) {
+			s.failed++
+			s.record("changed")
+			return nil
 		}
 		reason := localReason(err)
 		if reason == "" {
@@ -301,6 +308,9 @@ func (d *Dest) handle(ctx context.Context, root *os.Root, folderID string, e Ent
 	}
 	return err
 }
+
+// lostSource reports whether every other request would fail like this one.
+func lostSource(err error) bool { return errors.Is(err, ErrIdentity) || errors.Is(err, ErrNotPaired) }
 
 // fetch downloads the object of e unless B already has it.
 func (d *Dest) fetch(ctx context.Context, e Entry) error {
@@ -371,7 +381,7 @@ func (d *Dest) send(ctx context.Context, folderID string, row folderdb.DestFile,
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
-	case errors.Is(err, ErrIdentity):
+	case lostSource(err):
 		return &remoteError{err}
 	case err != nil:
 		return fmt.Errorf("%w: %w", errReceipt, err)

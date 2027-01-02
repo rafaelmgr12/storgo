@@ -110,7 +110,8 @@ func (n *Node) openFolder(ctx context.Context, opts Options) error {
 		n.folder.toID = opts.SyncToID
 		n.folder.source, err = folder.OpenSource(ctx, n.root, opts.SyncSource, opts.SyncToID, n.store, opts.Logger)
 	case opts.SyncDest != "":
-		remote := pull.Folder(opts.SyncFrom, opts.SyncFromID, n.transfers())
+		source := pull.Source{Addr: opts.SyncFrom, NodeID: opts.SyncFromID, Peer: n.transfers()}
+		remote := pull.Folder(func(context.Context) (pull.Source, error) { return source, nil })
 		n.folder.dest, err = folder.OpenDest(ctx, n.root, opts.SyncDest, n.store, remote, opts.Logger)
 	}
 	if err != nil {

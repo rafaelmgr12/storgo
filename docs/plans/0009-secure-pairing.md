@@ -117,10 +117,10 @@ Add the publication check and the pairing ID to
 
 ### 9. Destination errors
 
-- [ ] Replace a file after B lists it. B commits nothing, sends no receipt and
+- [x] Replace a file after B lists it. B commits nothing, sends no receipt and
   saves the new revision in the next cycle.
-- [ ] `not_paired`, `identity` and `network` stay distinct in the status.
-- [ ] Change the address and the pairing between two cycles without a restart.
+- [x] `not_paired`, `identity` and `network` stay distinct in the status.
+- [x] Change the address and the pairing between two cycles without a restart.
 
 ### 10. HTTP token and client
 
