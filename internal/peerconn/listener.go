@@ -31,6 +31,7 @@ type Listener struct {
 	mu      sync.Mutex
 	stopped bool
 	active  int
+	keys    map[*tls.Conn]string // Connections inside a KeyHandler.
 }
 
 // Listen binds synchronously and starts accepting TCP connections.
@@ -61,27 +62,50 @@ func ListenTLS(addr string, c *Credentials, handle KeyHandler) (*Listener, error
 
 func startTLS(ln net.Listener, c *Credentials, handle KeyHandler) *Listener {
 	config := c.config(func(string) error { return nil })
-	l := &Listener{ln: ln}
-	l.run(func(ctx context.Context, conn net.Conn) { serveTLS(ctx, tls.Server(conn, config), handle) })
+	l := newListener(ln)
+	l.run(func(ctx context.Context, conn net.Conn) { l.serveTLS(ctx, tls.Server(conn, config), handle) })
 	return l
 }
 
-func serveTLS(ctx context.Context, conn *tls.Conn, handle KeyHandler) {
+func (l *Listener) serveTLS(ctx context.Context, conn *tls.Conn, handle KeyHandler) {
 	_ = run(ctx, conn, func(rw io.ReadWriter) error {
-		if err := conn.HandshakeContext(ctx); err != nil {
+		if err := handshake(ctx, conn); err != nil {
 			return err
 		}
 		key, err := peerKey(conn.ConnectionState())
 		if err != nil {
 			return err
 		}
+		// Register first, so that CloseKey finds every connection whose handler
+		// could have seen the key as accepted.
+		l.mu.Lock()
+		l.keys[conn] = key
+		l.mu.Unlock()
+		defer func() {
+			l.mu.Lock()
+			delete(l.keys, conn)
+			l.mu.Unlock()
+		}()
 		handle(ctx, key, rw)
 		return nil
 	})
 }
 
+// CloseKey closes the open connections of one key. It does not wait for their
+// handlers and does not refuse new connections.
+func (l *Listener) CloseKey(fingerprint string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for conn, key := range l.keys {
+		if key == fingerprint {
+			// Skip the TLS closing message, which could wait for the peer.
+			_ = conn.NetConn().Close()
+		}
+	}
+}
+
 func start(ln net.Listener, handle Handler) *Listener {
-	l := &Listener{ln: ln}
+	l := newListener(ln)
 	l.run(func(ctx context.Context, conn net.Conn) {
 		// A failed deadline or a bad exchange affects only this stream.
 		_ = run(ctx, conn, func(rw io.ReadWriter) error {
@@ -90,6 +114,10 @@ func start(ln net.Listener, handle Handler) *Listener {
 		})
 	})
 	return l
+}
+
+func newListener(ln net.Listener) *Listener {
+	return &Listener{ln: ln, keys: make(map[*tls.Conn]string)}
 }
 
 func (l *Listener) run(serve func(context.Context, net.Conn)) {
