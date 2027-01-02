@@ -182,8 +182,8 @@ not set them yet.
 
 ### 14. CLI commands
 
-- [ ] `pair` reads the code from a pipe and from a terminal, never an argument.
-- [ ] The offline commands ask for confirmation unless `-yes` is given.
+- [x] `pair` reads the code from a pipe and from a terminal, never an argument.
+- [x] The offline commands ask for confirmation unless `-yes` is given.
 
 ### 15. Security review and activation
 

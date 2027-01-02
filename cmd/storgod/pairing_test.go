@@ -120,3 +120,78 @@ func TestCLIRefusesReadableToken(t *testing.T) {
 		t.Errorf("plain remote URL: %v, want it refused", err)
 	}
 }
+
+func TestTokenRotateCLI(t *testing.T) {
+	a := newPairedCLI(t, node.Options{})
+	old, err := os.ReadFile(a.node.TokenFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(copied, old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STORGO_DATA_DIR", filepath.Dir(filepath.Dir(a.node.TokenFile())))
+	if err := run([]string{"token", "rotate"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	a.want("device_id", nil, "devices")
+	t.Setenv("STORGO_API_TOKEN_FILE", copied)
+	if err := run([]string{"devices"}, io.Discard); err == nil || !strings.Contains(err.Error(), "HTTP 401") {
+		t.Errorf("old token: %v, want 401", err)
+	}
+
+	t.Setenv("STORGO_DATA_DIR", t.TempDir())
+	for _, args := range [][]string{{"token"}, {"token", "show"}, {"token", "rotate", "x"}, {"token", "rotate"}} {
+		if err := run(args, io.Discard); err == nil {
+			t.Errorf("%v succeeded without a token to rotate", args)
+		}
+	}
+}
+
+func TestOfflineCLI(t *testing.T) {
+	a := newPairedCLI(t, node.Options{})
+	root := filepath.Dir(filepath.Dir(a.node.TokenFile()))
+	t.Setenv("STORGO_DATA_DIR", root)
+	command := func(answer string, args ...string) error {
+		return offline(t.Context(), args, strings.NewReader(answer), io.Discard)
+	}
+	nodeID := func() string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(root, "node-id"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	if err := command("", "leave-paired-mode", "-yes"); err == nil || !strings.Contains(err.Error(), "another process") {
+		t.Errorf("command next to a running node = %v, want the lock error", err)
+	}
+	a.node.Close()
+	for _, name := range []string{"reset-identity", "leave-paired-mode"} {
+		for _, answer := range []string{"", "no\n", "y\n"} {
+			if err := command(answer, name); err == nil || !strings.Contains(err.Error(), "not confirmed") {
+				t.Errorf("%s with the answer %q = %v, want it refused", name, answer, err)
+			}
+		}
+		if err := command("yes\n", name, "x"); err == nil {
+			t.Errorf("%s accepted an argument", name)
+		}
+	}
+	token, err := os.ReadFile(a.node.TokenFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command("yes\n", "reset-identity"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(a.node.TokenFile()); err != nil || bytes.Equal(got, token) || nodeID() != "paired" {
+		t.Errorf("after reset-identity: token %v, node-id %q, want a new token in paired mode", err, nodeID())
+	}
+	if err := command("", "leave-paired-mode", "-yes"); err != nil {
+		t.Fatal(err)
+	}
+	if id := nodeID(); len(id) != 64 || id == a.node.ID {
+		t.Errorf("node-id after leaving = %q, want a new node ID", id)
+	}
+}
