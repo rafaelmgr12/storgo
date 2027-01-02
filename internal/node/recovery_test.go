@@ -21,6 +21,7 @@ var offlineCommands = map[string]struct {
 	points []string
 }{
 	"reset": {resetIdentity, []string{"recovered", "unpaired", "forgotten", "rotated"}},
+	"leave": {leavePairedMode, []string{"recovered", "unpaired", "forgotten", "deleted"}},
 }
 
 // pairedRoot is the data directory of a stopped source with a paired device.
@@ -63,8 +64,18 @@ func (r *pairedRoot) open(key string) *pairingTest {
 	return openPairingFile(r.t, r.root, r.dir, pairingPath(r.root), key)
 }
 
-func (r *pairedRoot) wantFinished() {
+func (r *pairedRoot) wantFinished(command string) {
 	r.t.Helper()
+	if command == "leave" {
+		id, err := identity.Load(r.root)
+		if err != nil || id == r.nodeID {
+			r.t.Errorf("open mode = %q, %v, want a new node ID", id, err)
+		}
+		if _, err := os.Lstat(identity.CredentialsDir(r.root)); !errors.Is(err, os.ErrNotExist) {
+			r.t.Errorf("credentials remain: %v", err)
+		}
+		return
+	}
 	p, err := identity.OpenPaired(r.root)
 	if err != nil {
 		r.t.Fatal(err)
@@ -107,7 +118,7 @@ func TestOfflineCommandCanStopAnywhere(t *testing.T) {
 			if err := r.run(command, func(p string) { got = append(got, p) }); err != nil {
 				t.Fatal(err)
 			}
-			r.wantFinished()
+			r.wantFinished(command)
 			if strings.Join(got, " ") != strings.Join(c.points, " ") {
 				t.Errorf("points = %q, want %q", got, c.points)
 			}
@@ -123,7 +134,7 @@ func TestOfflineCommandCanStopAnywhere(t *testing.T) {
 				if err := r.run(command, func(string) {}); err != nil {
 					t.Fatal(err)
 				}
-				r.wantFinished()
+				r.wantFinished(command)
 			})
 		}
 	}
@@ -150,8 +161,8 @@ func TestOfflineCommandNeedsStoppedPairedNode(t *testing.T) {
 	if _, err := identity.Load(open); err != nil {
 		t.Fatal(err)
 	}
-	if err := ResetIdentity(t.Context(), open, ""); !errors.Is(err, identity.ErrOpenMode) {
-		t.Errorf("ResetIdentity on an open node = %v, want %v", err, identity.ErrOpenMode)
+	if err := errors.Join(ResetIdentity(t.Context(), open, ""), LeavePairedMode(t.Context(), open, "")); !errors.Is(err, identity.ErrOpenMode) {
+		t.Errorf("commands on an open node = %v, want %v", err, identity.ErrOpenMode)
 	}
 }
 
@@ -168,8 +179,8 @@ func TestOfflineCommandChangesNothingWithoutItsFolder(t *testing.T) {
 	dest.Close()
 	before := readTree(t, r.root)
 	for name, syncDest := range map[string]string{"not mounted": t.TempDir(), "not named": ""} {
-		if err := ResetIdentity(t.Context(), r.root, syncDest); err == nil {
-			t.Errorf("%s: the command succeeded", name)
+		if err := errors.Join(ResetIdentity(t.Context(), r.root, syncDest), LeavePairedMode(t.Context(), r.root, syncDest)); err == nil {
+			t.Errorf("%s: the commands succeeded", name)
 		}
 		if after := readTree(t, r.root); !bytes.Equal(before, after) {
 			t.Errorf("%s: a failed command changed the data directory", name)
@@ -188,7 +199,7 @@ func TestResetWithoutCredentials(t *testing.T) {
 	if err := ResetIdentity(t.Context(), r.root, ""); err != nil {
 		t.Fatal(err)
 	}
-	r.wantFinished()
+	r.wantFinished("reset")
 }
 
 // readTree returns the names and the content of every file below root.

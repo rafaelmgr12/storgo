@@ -28,6 +28,13 @@ func ResetIdentity(ctx context.Context, root, syncDest string) error {
 	return offline(ctx, root, syncDest, resetIdentity, func(string) {})
 }
 
+// LeavePairedMode ends every pairing of the stopped node at root, deletes its
+// credentials and returns it to open mode with a new node ID. Otherwise it is
+// like ResetIdentity.
+func LeavePairedMode(ctx context.Context, root, syncDest string) error {
+	return offline(ctx, root, syncDest, leavePairedMode, func(string) {})
+}
+
 // offline ends every pairing and then runs finish. The order matters: the
 // recovery can still record an outcome, which Forget drops, and only finish
 // lets the node start again without a pairing. step runs where a crash leaves
@@ -69,4 +76,12 @@ func resetIdentity(root string, s *identity.Stopped, step func(string)) error {
 	step("rotated")
 	// It comes last, so a new identity proves that every other step finished.
 	return s.Reset()
+}
+
+func leavePairedMode(_ string, s *identity.Stopped, step func(string)) error {
+	if err := s.DeleteCredentials(); err != nil {
+		return fmt.Errorf("delete credentials: %w", err)
+	}
+	step("deleted")
+	return s.Leave()
 }

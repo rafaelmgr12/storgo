@@ -149,14 +149,14 @@ and the commands of
   revocation. Reconcile once and twice, and expect the same state. No device has
   access before both databases agree.
 - [x] Reconcile with a new, a missing and an older `folder.db`.
-- [ ] Kill each command after every step. The node never opens a plain port, and
+- [x] Kill each command after every step. The node never opens a plain port, and
   repeating the command finishes it.
-- [ ] After a reset on B, a local edit becomes a conflict and an unchanged file is
+- [x] After a reset on B, a local edit becomes a conflict and an unchanged file is
   not written again.
-- [ ] Both commands refuse to run next to a paired node.
-- [ ] Reset on B with a write interrupted at each point of `dest_pending`. No
+- [x] Both commands refuse to run next to a paired node.
+- [x] Reset on B with a write interrupted at each point of `dest_pending`. No
   local edit is lost, and no outcome from before the reset is confirmed.
-- [ ] Reset on B with an unmounted folder and with an unknown staged file. Nothing
+- [x] Reset on B with an unmounted folder and with an unknown staged file. Nothing
   changes.
 
 ### 12. Integration
@@ -212,15 +212,15 @@ Do not tag v0.7 before this step.
 
 The numbers are the steps that prove each item.
 
-- [ ] A pairing grants access only to its approved folder ID. (8, 12)
-- [ ] A pending pairing cannot access published objects. (8, 12)
-- [ ] A database failure during pairing never grants partial access. (11)
-- [ ] A delayed response cannot overwrite a newer join attempt. (5)
-- [ ] Revocation prevents late receipts from being committed. (7)
-- [ ] Identity reset preserves pending local edits. (11)
-- [ ] Recovery after a crash is idempotent. (11)
-- [ ] An interrupted recovery never enables open mode. (11)
-- [ ] Authorization failures deny access by default. (8)
+- [x] A pairing grants access only to its approved folder ID. (8, 12)
+- [x] A pending pairing cannot access published objects. (8, 12)
+- [x] A database failure during pairing never grants partial access. (11)
+- [x] A delayed response cannot overwrite a newer join attempt. (5)
+- [x] Revocation prevents late receipts from being committed. (7)
+- [x] Identity reset preserves pending local edits. (11)
+- [x] Recovery after a crash is idempotent. (11)
+- [x] An interrupted recovery never enables open mode. (11)
+- [x] Authorization failures deny access by default. (8)
 - [ ] Independent security review is completed before activation. (15)
 
 ## Checks for each PR
