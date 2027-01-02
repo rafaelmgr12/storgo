@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rafaelmgr12/storgo/internal/identity"
@@ -119,4 +120,85 @@ func TestTLSRefusals(t *testing.T) {
 	if n := served.Load(); n != 1 {
 		t.Errorf("the handler ran %d times, want only the valid connection", n)
 	}
+}
+
+func TestCloseKeyInterruptsOneKey(t *testing.T) {
+	server, serverKey := newPeer(t)
+	revoked, revokedKey := newPeer(t)
+	other, _ := newPeer(t)
+	started, done := make(chan string), make(chan string, 3)
+	l := listenTLS(t, server, func(_ context.Context, key string, rw io.ReadWriter) {
+		var mode [1]byte
+		if _, err := io.ReadFull(rw, mode[:]); err != nil {
+			return
+		}
+		started <- string(mode[:])
+		if mode[0] == 'w' {
+			for err := error(nil); err == nil; {
+				_, err = rw.Write(make([]byte, 1<<20)) // Until the buffers fill.
+			}
+		} else {
+			_, _ = io.ReadFull(rw, mode[:])
+		}
+		done <- key
+	})
+	open := func(c *Credentials, mode string) net.Conn {
+		conn, err := DialTLS(c, serverKey)(t.Context(), l.Addr())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		if _, err := conn.Write([]byte(mode)); err != nil {
+			t.Fatal(err)
+		}
+		<-started
+		return conn
+	}
+	open(revoked, "r")
+	open(revoked, "w")
+	kept := open(other, "r")
+
+	l.CloseKey(revokedKey)
+	for range 2 {
+		select {
+		case key := <-done:
+			if key != revokedKey {
+				t.Errorf("closed the connection of %s", key)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("a handler is still blocked")
+		}
+	}
+	if _, err := kept.Write([]byte("x")); err != nil {
+		t.Errorf("connection of another key: %v", err)
+	}
+	if key := <-done; key == revokedKey {
+		t.Error("the other connection reported the revoked key")
+	}
+}
+
+func TestSilentHandshakeFreesItsSlot(t *testing.T) {
+	c, _ := newPeer(t)
+	synctest.Test(t, func(t *testing.T) {
+		ln := newTestListener()
+		l := startTLS(ln, c, func(context.Context, string, io.ReadWriter) { t.Error("handler ran") })
+		silent, conn := net.Pipe()
+		defer silent.Close()
+		ln.incoming <- conn
+		active := func() int {
+			synctest.Wait()
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			return l.active
+		}
+		time.Sleep(handshakeTimeout - time.Nanosecond)
+		if n := active(); n != 1 {
+			t.Errorf("active before the limit = %d, want 1", n)
+		}
+		time.Sleep(time.Nanosecond)
+		if n := active(); n != 0 {
+			t.Errorf("active after the limit = %d, want 0", n)
+		}
+		l.Close()
+	})
 }

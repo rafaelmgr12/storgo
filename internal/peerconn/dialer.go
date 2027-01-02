@@ -21,10 +21,20 @@ func DialTLS(c *Credentials, fingerprint string) DialFunc {
 			return nil, err
 		}
 		conn := tls.Client(raw, config)
-		if err := conn.HandshakeContext(ctx); err != nil {
-			_ = raw.Close()
+		if err := handshake(ctx, conn); err != nil {
 			return nil, err
 		}
 		return conn, nil
 	}
+}
+
+// handshake closes conn if it fails or exceeds its limit.
+func handshake(ctx context.Context, conn *tls.Conn) error {
+	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+	defer cancel()
+	if err := conn.HandshakeContext(ctx); err != nil {
+		_ = conn.NetConn().Close()
+		return err
+	}
+	return nil
 }

@@ -13,7 +13,10 @@ import (
 	"github.com/rafaelmgr12/storgo/internal/identity"
 )
 
-const protocol = "storgo/1"
+const (
+	protocol         = "storgo/1"
+	handshakeTimeout = 10 * time.Second
+)
 
 // ErrPeerKey means that another node answered at the address.
 var ErrPeerKey = errors.New("peer has another key")
