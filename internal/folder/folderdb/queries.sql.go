@@ -287,6 +287,25 @@ func (q *Queries) GetSourceRevision(ctx context.Context, arg GetSourceRevisionPa
 	return i, err
 }
 
+const isPublished = `-- name: IsPublished :one
+SELECT EXISTS (
+  SELECT 1 FROM source_files f JOIN binding b ON b.folder_id = ?1
+  WHERE f.listed = 1 AND f.revision > 0 AND f.object_id = ?2
+) AS published
+`
+
+type IsPublishedParams struct {
+	FolderID string
+	ObjectID string
+}
+
+func (q *Queries) IsPublished(ctx context.Context, arg IsPublishedParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isPublished, arg.FolderID, arg.ObjectID)
+	var published bool
+	err := row.Scan(&published)
+	return published, err
+}
+
 const listDestStatus = `-- name: ListDestStatus :many
 SELECT path, revision, object_id, delivered_id, outcome, reason, receipt_pending FROM dest_files WHERE path > ?1 ORDER BY path LIMIT ?2
 `

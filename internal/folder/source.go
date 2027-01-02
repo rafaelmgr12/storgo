@@ -124,10 +124,24 @@ func (p Page) cut() Page {
 	return p
 }
 
-// Confirm commits a receipt. Repeating one changes nothing, and a blocked
-// receipt never replaces a final outcome.
-func (s *Source) Confirm(ctx context.Context, r Receipt) error {
-	if !r.valid() {
+// IsPublished reports whether an object is the current revision of a listed
+// file and the folder still has the ID that the caller was authorized for. An
+// older revision or a removed file is not published, even if its bytes are
+// still stored.
+func (s *Source) IsPublished(ctx context.Context, folderID, objectID string) (bool, error) {
+	return s.state.queries.IsPublished(ctx, folderdb.IsPublishedParams{FolderID: folderID, ObjectID: objectID})
+}
+
+// AcceptReceiptsFrom makes the receipts of dest the only ones that count and
+// forgets those of any other destination. An empty dest accepts none.
+func (s *Source) AcceptReceiptsFrom(ctx context.Context, dest string) error {
+	return s.state.acceptReceiptsFrom(ctx, dest)
+}
+
+// Confirm commits a receipt of the destination from. Repeating one changes
+// nothing, and a blocked receipt never replaces a final outcome.
+func (s *Source) Confirm(ctx context.Context, from string, r Receipt) error {
+	if from == "" || !r.valid() {
 		return ErrUnknownRevision
 	}
 	tx, err := s.state.db.BeginTx(ctx, nil)
@@ -147,7 +161,9 @@ func (s *Source) Confirm(ctx context.Context, r Receipt) error {
 	if err != nil {
 		return err
 	}
-	if b.FolderID != r.FolderID || row.ObjectID != r.ObjectID {
+	// The destination can change after the caller checked it. Comparing it in
+	// this transaction keeps a late receipt out.
+	if b.ReceiptsFrom != from || b.FolderID != r.FolderID || row.ObjectID != r.ObjectID {
 		return ErrUnknownRevision
 	}
 	if row.Outcome == r.Outcome && row.Reason == r.Reason || final(row.Outcome) && !final(r.Outcome) {

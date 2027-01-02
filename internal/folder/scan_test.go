@@ -63,6 +63,11 @@ func (s *sourceTest) reopen() {
 	s.Source = source
 }
 
+// Confirm sends r from the configured destination.
+func (s *sourceTest) Confirm(ctx context.Context, r Receipt) error {
+	return s.Source.Confirm(ctx, s.dest, r)
+}
+
 func (s *sourceTest) write(name, content string) {
 	s.t.Helper()
 	p := filepath.Join(s.dir, filepath.FromSlash(name))

@@ -58,8 +58,8 @@ type Source struct {
 }
 
 // OpenSource binds the folder at path to <data>/folder.db. Receipts count only
-// for the node dest, so a new one starts without any. Start Run once and wait
-// for it before calling Close.
+// for the destination dest, so a new one starts without any. Without a dest,
+// none count. Start Run once and wait for it before calling Close.
 func OpenSource(ctx context.Context, data, path, dest string, objects SourceObjects, log *slog.Logger) (*Source, error) {
 	s, err := openState(ctx, data, path, RoleSource)
 	if err != nil {

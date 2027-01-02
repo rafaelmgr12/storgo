@@ -18,6 +18,7 @@ import (
 // results exclude the network.
 type linkedRemote struct {
 	source *Source
+	dest   string
 	from   *store.ObjectStore
 	to     *store.ObjectStore
 }
@@ -40,7 +41,7 @@ func (r linkedRemote) Fetch(_ context.Context, e Entry) error {
 }
 
 func (r linkedRemote) Confirm(ctx context.Context, receipt Receipt) error {
-	return r.source.Confirm(ctx, receipt)
+	return r.source.Confirm(ctx, r.dest, receipt)
 }
 
 type benchPair struct {
@@ -56,13 +57,14 @@ func newBenchPair(b *testing.B) benchPair {
 	storeA := store.NewObjectStore(filepath.Join(p.dataA, "storage"))
 	storeB := store.NewObjectStore(filepath.Join(p.dataB, "storage"))
 	log := slog.New(slog.DiscardHandler)
+	destID := newID()
 	var err error
-	if p.source, err = OpenSource(b.Context(), p.dataA, p.from, newID(), storeA, log); err != nil {
+	if p.source, err = OpenSource(b.Context(), p.dataA, p.from, destID, storeA, log); err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { p.source.Close() })
 	p.source.wait = func(context.Context, time.Duration) {}
-	if p.dest, err = OpenDest(b.Context(), p.dataB, b.TempDir(), storeB, linkedRemote{p.source, storeA, storeB}, log); err != nil {
+	if p.dest, err = OpenDest(b.Context(), p.dataB, b.TempDir(), storeB, linkedRemote{p.source, destID, storeA, storeB}, log); err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { p.dest.Close() })

@@ -91,8 +91,9 @@ func (s *state) bind(ctx context.Context, role string) error {
 	})
 }
 
-// acceptReceiptsFrom forgets the receipts of any other node than dest. They
-// say nothing about the files on dest.
+// acceptReceiptsFrom forgets the receipts of any other destination than dest.
+// They say nothing about the files on dest. An empty dest forgets them all,
+// including those from before the database recorded their sender.
 func (s *state) acceptReceiptsFrom(ctx context.Context, dest string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -101,7 +102,7 @@ func (s *state) acceptReceiptsFrom(ctx context.Context, dest string) error {
 	defer tx.Rollback()
 	q := s.queries.WithTx(tx)
 	b, err := q.GetBinding(ctx)
-	if err != nil || b.ReceiptsFrom == dest {
+	if err != nil || dest != "" && b.ReceiptsFrom == dest {
 		return err
 	}
 	if err := q.ForgetReceipts(ctx); err != nil {
