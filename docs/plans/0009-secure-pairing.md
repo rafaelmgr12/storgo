@@ -145,10 +145,10 @@ Add the reconciliation of
 and the commands of
 [section 8](../tech-specs/0009-secure-pairing.md#8-offline-commands).
 
-- [ ] Kill a child process before and after each commit of an acceptance and of a
+- [x] Kill a child process before and after each commit of an acceptance and of a
   revocation. Reconcile once and twice, and expect the same state. No device has
   access before both databases agree.
-- [ ] Reconcile with a new, a missing and an older `folder.db`.
+- [x] Reconcile with a new, a missing and an older `folder.db`.
 - [ ] Kill each command after every step. The node never opens a plain port, and
   repeating the command finishes it.
 - [ ] After a reset on B, a local edit becomes a conflict and an unchanged file is
