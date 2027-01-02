@@ -165,7 +165,7 @@ Connect the components in [internal/node](../../internal/node/node.go) through
 its options, with the `Authorizer` that compares both databases. `storgod` does
 not set them yet.
 
-- [ ] Change the pairing ID or the folder ID in one database only. The device
+- [x] Change the pairing ID or the folder ID in one database only. The device
   loses access on the next request.
 - [ ] Pair two nodes in one process and deliver a file.
 - [ ] Release resources after each partial startup failure. No listener opens
