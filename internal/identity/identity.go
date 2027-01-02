@@ -13,7 +13,8 @@ import (
 )
 
 // Load returns a stable random node identifier for root. It is an
-// identifier, not a credential: it does not authenticate a peer.
+// identifier, not a credential: it does not authenticate a peer. It refuses a
+// node in paired mode, which must not open a port without authentication.
 func Load(root string) (string, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
@@ -25,6 +26,10 @@ func Load(root string) (string, error) {
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return "", err
+	}
+	// Without node-id, only the key shows that the node was paired.
+	if _, err := os.Lstat(keyPath(root)); !errors.Is(err, os.ErrNotExist) {
+		return "", errors.Join(errors.New("node-id is missing next to a node key"), err)
 	}
 	id = newID()
 	f, err := os.CreateTemp(root, ".node-id-*")
@@ -71,6 +76,9 @@ func read(path string) (string, error) {
 		return "", err
 	}
 	id := strings.TrimSuffix(string(b), "\n")
+	if id == marker {
+		return "", errPaired
+	}
 	if !validID(id) {
 		return "", fmt.Errorf("invalid node identity")
 	}
