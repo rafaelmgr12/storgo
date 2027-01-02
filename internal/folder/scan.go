@@ -61,13 +61,23 @@ type Source struct {
 // for the destination dest, so a new one starts without any. Without a dest,
 // none count. Start Run once and wait for it before calling Close.
 func OpenSource(ctx context.Context, data, path, dest string, objects SourceObjects, log *slog.Logger) (*Source, error) {
-	s, err := openState(ctx, data, path, RoleSource)
+	s, err := OpenPairedSource(ctx, data, path, objects, log)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.acceptReceiptsFrom(ctx, dest); err != nil {
-		s.close()
+	if err := s.AcceptReceiptsFrom(ctx, dest); err != nil {
+		s.Close()
 		return nil, fmt.Errorf("set folder destination: %w", err)
+	}
+	return s, nil
+}
+
+// OpenPairedSource is like OpenSource, but keeps the recorded sender of the
+// receipts. Call AcceptReceiptsFrom before anyone can send one.
+func OpenPairedSource(ctx context.Context, data, path string, objects SourceObjects, log *slog.Logger) (*Source, error) {
+	s, err := openState(ctx, data, path, RoleSource)
+	if err != nil {
+		return nil, err
 	}
 	if log == nil {
 		log = slog.Default()
