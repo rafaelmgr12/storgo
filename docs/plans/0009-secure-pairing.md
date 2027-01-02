@@ -60,12 +60,12 @@ Add the files and the startup table of
 
 ### 3. TLS in peerconn
 
-- [ ] Exchange a frame in both directions with an expired certificate. Refuse a
+- [x] Exchange a frame in both directions with an expired certificate. Refuse a
   wrong key before B sends data, a missing certificate, TLS 1.2 and plain TCP.
 - [ ] `CloseKey` interrupts a blocked read and a blocked write of one key and
   leaves other connections open.
 - [ ] A handshake that never finishes ends after its limit and frees its slot.
-- [ ] Open connections keep their exact bytes.
+- [x] Open connections keep their exact bytes.
 
 ### 4. pairing.db
 
