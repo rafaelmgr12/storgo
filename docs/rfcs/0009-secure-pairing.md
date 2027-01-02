@@ -28,7 +28,7 @@ Pairing needs no account, internet access or third party.
 
 | Path | Problem |
 | --- | --- |
-| Node ID | [Random and public](../../internal/node/identity.go). A request [claims one](../../internal/node/peer/folder.go) and nothing proves it. |
+| Node ID | [Random and public](../../internal/identity/identity.go). A request [claims one](../../internal/node/peer/folder.go) and nothing proves it. |
 | Peer port | Plain TCP. `put` accepts objects from anyone. `get` serves any object whose ID is known, old versions included. |
 | HTTP API | No credentials. The caller also [chooses the peer address](../../internal/httpapi/handler.go), so the node can be made to connect anywhere. |
 

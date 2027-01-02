@@ -1,5 +1,5 @@
-// Package node coordinates node identity, storage, peer service and replication.
-package node
+// Package identity keeps the identifier of a node on disk.
+package identity
 
 import (
 	"crypto/rand"
@@ -12,14 +12,14 @@ import (
 	"strings"
 )
 
-// LoadIdentity returns a stable random node identifier for root. It is an
+// Load returns a stable random node identifier for root. It is an
 // identifier, not a credential: it does not authenticate a peer.
-func LoadIdentity(root string) (string, error) {
+func Load(root string) (string, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
 	}
 	path := filepath.Join(root, "node-id")
-	id, err := readIdentity(path)
+	id, err := read(path)
 	if err == nil {
 		return id, nil
 	}
@@ -48,7 +48,7 @@ func LoadIdentity(root string) (string, error) {
 	}
 	if err := os.Link(f.Name(), path); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return readIdentity(path)
+			return read(path)
 		}
 		return "", err
 	}
@@ -64,7 +64,7 @@ func LoadIdentity(root string) (string, error) {
 	return id, nil
 }
 
-func readIdentity(path string) (string, error) {
+func read(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err

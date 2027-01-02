@@ -42,10 +42,11 @@ Steps 1, 7 and 10 can start in parallel.
 
 ### 1. Extract identity
 
-Move `LoadIdentity` from [internal/node](../../internal/node/identity.go) to
-`internal/identity` without changing behavior.
+Move `LoadIdentity` from `internal/node` to
+[internal/identity](../../internal/identity/identity.go) as `Load`, without
+changing behavior.
 
-- [ ] The current identity tests pass with no changed assertions.
+- [x] The current identity tests pass with no changed assertions.
 
 ### 2. Key, marker and lock
 

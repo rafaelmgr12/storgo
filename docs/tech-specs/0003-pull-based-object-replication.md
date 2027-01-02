@@ -27,7 +27,7 @@ values before starting the manager.
 
 The two pull fields must both be absent or both be present. Require a
 nonempty host, port 1–65535 and 64 lowercase hex digits for the expected
-[identity](../../internal/node/identity.go). Reject the local ID. Supply the
+[identity](../../internal/identity/identity.go). Reject the local ID. Supply the
 same settings on restart through the service configuration. Do not learn or
 replace the ID from a remote reply. Neither role implies the other.
 
