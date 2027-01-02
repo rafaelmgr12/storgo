@@ -3,9 +3,11 @@ package peer
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 
+	"github.com/rafaelmgr12/storgo/internal/store"
 	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
 
@@ -96,6 +98,30 @@ func (t Peer) ServeKey(ctx context.Context, access Access, fingerprint string, c
 	default:
 		fail("unknown request")
 	}
+}
+
+// RequestPairing sends the secret of a code and returns the node ID of the
+// source that accepted it. ErrPairingRefused means that the code never will
+// work. After any other error, the same request can be repeated.
+func (t Peer) RequestPairing(ctx context.Context, addr string, secret []byte) (string, error) {
+	req, err := json.Marshal(message{Type: "pair", NodeID: t.nodeID, Secret: hex.EncodeToString(secret)})
+	if err != nil {
+		return "", err
+	}
+	raw, err := call(ctx, addr, t.dial, req)
+	if err != nil {
+		return "", err
+	}
+	m, err := decodeMessage(raw)
+	switch {
+	case err != nil:
+		return "", err
+	case m.Type == "pair_ok" && store.ValidObjectID(m.NodeID) && m.NodeID != t.nodeID:
+		return m.NodeID, nil
+	case m.Type == "error" && m.Error == "pairing refused":
+		return "", ErrPairingRefused
+	}
+	return "", errors.New("pairing not completed by the source")
 }
 
 func (t Peer) servePair(ctx context.Context, pairer Pairer, fingerprint string, c io.Writer, raw []byte) {
