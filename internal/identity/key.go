@@ -28,9 +28,10 @@ type keyFile struct {
 	Key     []byte `json:"key"` // PKCS #8.
 }
 
-func credentials(root string) string { return filepath.Join(root, "credentials") }
+// CredentialsDir holds every secret of the node at root.
+func CredentialsDir(root string) string { return filepath.Join(root, "credentials") }
 
-func keyPath(root string) string { return filepath.Join(credentials(root), "identity.json") }
+func keyPath(root string) string { return filepath.Join(CredentialsDir(root), "identity.json") }
 
 func readKey(root string) (nodeID string, key ed25519.PrivateKey, err error) {
 	b, err := privatefile.Read(keyPath(root), maxKeyBytes)

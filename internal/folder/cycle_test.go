@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -356,6 +357,8 @@ func TestCycleStopsForAnotherSource(t *testing.T) {
 
 	f.list = func(int) error { return ErrIdentity }
 	d.wantCycle("unavailable", "identity")
+	f.list = func(int) error { return ErrNotPaired }
+	d.wantCycle("unavailable", "not_paired")
 	f.list = func(int) error { return ErrProtocol }
 	d.wantCycle("unavailable", "protocol")
 	f.list = func(int) error { return ErrUnavailable }
@@ -375,6 +378,44 @@ func TestCycleStopsForAnotherSource(t *testing.T) {
 	if b, err = d.state.queries.GetBinding(t.Context()); err != nil || b.SeenFolderID != "" {
 		t.Errorf("binding = %+v, %v, want no seen folder ID", b, err)
 	}
+}
+
+func TestFileChangedAfterListWaitsForNextCycle(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("a", 1, "old")
+	f.offer("b", 1, "other")
+	f.fetch = func(e Entry) error {
+		if e.Path != "a" || e.Revision != 1 {
+			return nil
+		}
+		f.offer("a", 2, "new")
+		return ErrChanged
+	}
+	d.wantCycle("partial", "changed")
+	d.wantFiles(map[string]string{"b": "other"})
+	if row, err := d.state.queries.GetDestFile(t.Context(), "a"); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("row = %+v, %v, want none", row, err)
+	}
+	d.wantCycle("complete", "none")
+	d.wantFiles(map[string]string{"a": "new", "b": "other"})
+	f.wantReceipts("b r1 saved", "a r2 saved")
+}
+
+func TestRevocationEndsCycle(t *testing.T) {
+	d, f := newCycleTest(t)
+	f.offer("a", 1, "one")
+	f.offer("b", 1, "two")
+	f.fetch = func(Entry) error { return ErrNotPaired }
+	d.wantCycle("failed", "not_paired")
+	if len(f.fetches) != 1 {
+		t.Errorf("fetched %d objects after losing access, want 1", len(f.fetches))
+	}
+	f.fetch = nil
+	f.confirm = func(Receipt) error { return ErrNotPaired }
+	d.wantCycle("failed", "not_paired")
+	f.confirm = nil
+	d.wantCycle("complete", "none")
+	d.wantFiles(map[string]string{"a": "one", "b": "two"})
 }
 
 func TestCycleStopsWithoutItsFolder(t *testing.T) {

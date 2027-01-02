@@ -60,12 +60,12 @@ Add the files and the startup table of
 
 ### 3. TLS in peerconn
 
-- [ ] Exchange a frame in both directions with an expired certificate. Refuse a
+- [x] Exchange a frame in both directions with an expired certificate. Refuse a
   wrong key before B sends data, a missing certificate, TLS 1.2 and plain TCP.
-- [ ] `CloseKey` interrupts a blocked read and a blocked write of one key and
+- [x] `CloseKey` interrupts a blocked read and a blocked write of one key and
   leaves other connections open.
-- [ ] A handshake that never finishes ends after its limit and frees its slot.
-- [ ] Open connections keep their exact bytes.
+- [x] A handshake that never finishes ends after its limit and frees its slot.
+- [x] Open connections keep their exact bytes.
 
 ### 4. pairing.db
 
@@ -73,25 +73,25 @@ Add the schema, migrations and sqlc queries of
 [section 4](../tech-specs/0009-secure-pairing.md#4-pairing-state).
 Add the new package to the table in [AGENTS.md](../../AGENTS.md).
 
-- [ ] Reopen the database. Reject another key in `self` and a newer schema.
-- [ ] Reject a second device while one is `pending` or `paired`.
+- [x] Reopen the database. Reject another key in `self` and a newer schema.
+- [x] Reject a second device while one is `pending` or `paired`.
 
 ### 5. Pairing states
 
 Add the state changes of A and B on top of the queries.
 
-- [ ] Try every change from every state. Only those of the RFC diagram work.
-- [ ] Revoke, reopen and expect the key to stay revoked. Repeat the revocation.
-- [ ] A reply for a replaced, canceled or finished attempt changes nothing, in
+- [x] Try every change from every state. Only those of the RFC diagram work.
+- [x] Revoke, reopen and expect the key to stay revoked. Repeat the revocation.
+- [x] A reply for a replaced, canceled or finished attempt changes nothing, in
   both orders of the two transactions.
 
 ### 6. Invites and attempts
 
-- [ ] Expire an invite by elapsed time and by wall clock, with an injected clock.
+- [x] Expire an invite by elapsed time and by wall clock, with an injected clock.
   Replace one, restart with one open and use one twice.
-- [ ] Race two devices for one code under the race detector. Exactly one pairs.
-- [ ] Send wrong secrets past the limit. The right one still pairs at once.
-- [ ] Fuzz the code parser. Reject a changed character and an oversized code.
+- [x] Race two devices for one code under the race detector. Exactly one pairs.
+- [x] Send wrong secrets past the limit. The right one still pairs at once.
+- [x] Fuzz the code parser. Reject a changed character and an oversized code.
 
 ### 7. Published objects and receipts
 
@@ -108,19 +108,19 @@ Add the publication check and the pairing ID to
 
 ### 8. Peer authorization
 
-- [ ] Send every request type from an unknown, a paired and a revoked key, and
+- [x] Send every request type from an unknown, a paired and a revoked key, and
   with the node ID of another device. Compare the exact answers of the
   [authorization table](../tech-specs/0009-secure-pairing.md#5-messages-and-authorization).
-- [ ] Make each check fail and expect a refusal.
-- [ ] No error text contains a path or an internal error.
-- [ ] A `pending` or `suspended` device gets the same answers as an unknown one.
+- [x] Make each check fail and expect a refusal.
+- [x] No error text contains a path or an internal error.
+- [x] A `pending` or `suspended` device gets the same answers as an unknown one.
 
 ### 9. Destination errors
 
-- [ ] Replace a file after B lists it. B commits nothing, sends no receipt and
+- [x] Replace a file after B lists it. B commits nothing, sends no receipt and
   saves the new revision in the next cycle.
-- [ ] `not_paired`, `identity` and `network` stay distinct in the status.
-- [ ] Change the address and the pairing between two cycles without a restart.
+- [x] `not_paired`, `identity` and `network` stay distinct in the status.
+- [x] Change the address and the pairing between two cycles without a restart.
 
 ### 10. HTTP token and client
 
@@ -145,18 +145,18 @@ Add the reconciliation of
 and the commands of
 [section 8](../tech-specs/0009-secure-pairing.md#8-offline-commands).
 
-- [ ] Kill a child process before and after each commit of an acceptance and of a
+- [x] Kill a child process before and after each commit of an acceptance and of a
   revocation. Reconcile once and twice, and expect the same state. No device has
   access before both databases agree.
-- [ ] Reconcile with a new, a missing and an older `folder.db`.
-- [ ] Kill each command after every step. The node never opens a plain port, and
+- [x] Reconcile with a new, a missing and an older `folder.db`.
+- [x] Kill each command after every step. The node never opens a plain port, and
   repeating the command finishes it.
-- [ ] After a reset on B, a local edit becomes a conflict and an unchanged file is
+- [x] After a reset on B, a local edit becomes a conflict and an unchanged file is
   not written again.
-- [ ] Both commands refuse to run next to a paired node.
-- [ ] Reset on B with a write interrupted at each point of `dest_pending`. No
+- [x] Both commands refuse to run next to a paired node.
+- [x] Reset on B with a write interrupted at each point of `dest_pending`. No
   local edit is lost, and no outcome from before the reset is confirmed.
-- [ ] Reset on B with an unmounted folder and with an unknown staged file. Nothing
+- [x] Reset on B with an unmounted folder and with an unknown staged file. Nothing
   changes.
 
 ### 12. Integration
@@ -165,25 +165,25 @@ Connect the components in [internal/node](../../internal/node/node.go) through
 its options, with the `Authorizer` that compares both databases. `storgod` does
 not set them yet.
 
-- [ ] Change the pairing ID or the folder ID in one database only. The device
+- [x] Change the pairing ID or the folder ID in one database only. The device
   loses access on the next request.
-- [ ] Pair two nodes in one process and deliver a file.
-- [ ] Release resources after each partial startup failure. No listener opens
+- [x] Pair two nodes in one process and deliver a file.
+- [x] Release resources after each partial startup failure. No listener opens
   before the reconciliation.
-- [ ] In open mode, no new file or goroutine appears.
+- [x] In open mode, no new file or goroutine appears.
 
 ### 13. HTTP routes
 
-- [ ] Compare each status of the
+- [x] Compare each status of the
   [operator contract](../tech-specs/0009-secure-pairing.md#1-operator-contract).
   In open mode, the new routes return 404.
-- [ ] In paired mode, `/replicate`, `/fetch` and `/reconcile` return 404.
-- [ ] Capture the logs and check that no secret, ID, path or address appears.
+- [x] In paired mode, `/replicate`, `/fetch` and `/reconcile` return 404.
+- [x] Capture the logs and check that no secret, ID, path or address appears.
 
 ### 14. CLI commands
 
-- [ ] `pair` reads the code from a pipe and from a terminal, never an argument.
-- [ ] The offline commands ask for confirmation unless `-yes` is given.
+- [x] `pair` reads the code from a pipe and from a terminal, never an argument.
+- [x] The offline commands ask for confirmation unless `-yes` is given.
 
 ### 15. Security review and activation
 
@@ -212,15 +212,15 @@ Do not tag v0.7 before this step.
 
 The numbers are the steps that prove each item.
 
-- [ ] A pairing grants access only to its approved folder ID. (8, 12)
-- [ ] A pending pairing cannot access published objects. (8, 12)
-- [ ] A database failure during pairing never grants partial access. (11)
-- [ ] A delayed response cannot overwrite a newer join attempt. (5)
-- [ ] Revocation prevents late receipts from being committed. (7)
-- [ ] Identity reset preserves pending local edits. (11)
-- [ ] Recovery after a crash is idempotent. (11)
-- [ ] An interrupted recovery never enables open mode. (11)
-- [ ] Authorization failures deny access by default. (8)
+- [x] A pairing grants access only to its approved folder ID. (8, 12)
+- [x] A pending pairing cannot access published objects. (8, 12)
+- [x] A database failure during pairing never grants partial access. (11)
+- [x] A delayed response cannot overwrite a newer join attempt. (5)
+- [x] Revocation prevents late receipts from being committed. (7)
+- [x] Identity reset preserves pending local edits. (11)
+- [x] Recovery after a crash is idempotent. (11)
+- [x] An interrupted recovery never enables open mode. (11)
+- [x] Authorization failures deny access by default. (8)
 - [ ] Independent security review is completed before activation. (15)
 
 ## Checks for each PR

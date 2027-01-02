@@ -29,7 +29,7 @@ type FolderSource interface {
 
 // WithFolder returns a copy of t that offers source to the node named dest.
 func (t Peer) WithFolder(source FolderSource, dest string) Peer {
-	t.folder, t.folderDest = source, dest
+	t.folder, t.folderDest, t.receiptsFrom = source, dest, dest
 	return t
 }
 
@@ -147,7 +147,7 @@ func (t Peer) serveReceipt(ctx context.Context, c io.Writer, raw []byte) {
 		fail("unknown revision")
 		return
 	}
-	switch err := t.folder.Confirm(ctx, t.folderDest, r); {
+	switch err := t.folder.Confirm(ctx, t.receiptsFrom, r); {
 	case err == nil:
 		_ = writeMessage(c, message{Type: "folder_receipt_ok", NodeID: t.nodeID})
 	case errors.Is(err, folder.ErrUnknownRevision):
@@ -174,7 +174,7 @@ func (t Peer) folderPage(ctx context.Context, kind, addr, expected, after string
 	if err != nil {
 		return folder.Page{}, err
 	}
-	raw, err := p2p.Call(ctx, addr, req)
+	raw, err := call(ctx, addr, t.dial, req)
 	if err != nil {
 		return folder.Page{}, err
 	}
@@ -194,6 +194,8 @@ func folderReply(raw []byte, want, expected string, size int) (map[string]json.R
 			return nil, ErrFolderUnavailable
 		case "unknown revision":
 			return nil, folder.ErrUnknownRevision
+		case "not paired":
+			return nil, ErrNotPaired
 		}
 	}
 	if kind != want || len(m) != size {
@@ -250,7 +252,7 @@ func (t Peer) SendReceipt(ctx context.Context, addr, expected string, r folder.R
 	if err != nil {
 		return err
 	}
-	raw, err := p2p.Call(ctx, addr, req)
+	raw, err := call(ctx, addr, t.dial, req)
 	if err != nil {
 		return err
 	}

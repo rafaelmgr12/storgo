@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/rafaelmgr12/storgo/internal/catalog"
+	"github.com/rafaelmgr12/storgo/internal/peerconn"
 	"github.com/rafaelmgr12/storgo/internal/store"
 	"github.com/rafaelmgr12/storgo/pkg/p2p"
 )
@@ -89,7 +90,7 @@ func ListPage(ctx context.Context, addr, expected, after string) (catalog.Page, 
 	if err != nil {
 		return catalog.Page{}, err
 	}
-	raw, err := p2p.Call(ctx, addr, req)
+	raw, err := call(ctx, addr, peerconn.DialTCP, req)
 	if err != nil {
 		return catalog.Page{}, err
 	}

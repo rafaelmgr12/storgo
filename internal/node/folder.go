@@ -110,7 +110,8 @@ func (n *Node) openFolder(ctx context.Context, opts Options) error {
 		n.folder.toID = opts.SyncToID
 		n.folder.source, err = folder.OpenSource(ctx, n.root, opts.SyncSource, opts.SyncToID, n.store, opts.Logger)
 	case opts.SyncDest != "":
-		remote := pull.Folder(opts.SyncFrom, opts.SyncFromID, n.transfers())
+		source := pull.Source{Addr: opts.SyncFrom, NodeID: opts.SyncFromID, Peer: n.transfers()}
+		remote := pull.Folder(func(context.Context) (pull.Source, error) { return source, nil })
 		n.folder.dest, err = folder.OpenDest(ctx, n.root, opts.SyncDest, n.store, remote, opts.Logger)
 	}
 	if err != nil {
@@ -162,13 +163,12 @@ func (f *folderSync) close() error {
 // ErrNoFolder means that the requested role of folder sync is off.
 var ErrNoFolder = errors.New("folder sync role not configured")
 
-// SyncStatus reports the configured role and the files after one path.
-func (n *Node) SyncStatus(ctx context.Context, after string) (folder.Status, error) {
+func (f *folderSync) status(ctx context.Context, after string) (folder.Status, error) {
 	switch {
-	case n.folder.source != nil:
-		return n.folder.source.Status(ctx, after)
-	case n.folder.dest != nil:
-		return n.folder.dest.Status(ctx, after)
+	case f.source != nil:
+		return f.source.Status(ctx, after)
+	case f.dest != nil:
+		return f.dest.Status(ctx, after)
 	}
 	return folder.Status{}, ErrNoFolder
 }

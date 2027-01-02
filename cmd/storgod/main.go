@@ -24,14 +24,17 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: storgod serve|put|get|replicate|fetch|share|unshare|sync-status|sync-accept [options]")
+		return errors.New("usage: storgod serve|put|get|replicate|fetch|share|unshare|sync-status|sync-accept|invite|pair|devices|revoke|address|token|reset-identity|leave-paired-mode [options]")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if args[0] == "serve" {
+	switch args[0] {
+	case "serve":
 		return serve(ctx, args[1:], out)
+	case "token", "reset-identity", "leave-paired-mode":
+		return offline(ctx, args, os.Stdin, out)
 	}
-	return client(ctx, args, out)
+	return client(ctx, args, os.Stdin, out)
 }

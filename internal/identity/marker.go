@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 
 	"github.com/rafaelmgr12/storgo/internal/privatefile"
 )
@@ -46,12 +45,12 @@ func OpenPaired(root string) (*Paired, error) {
 }
 
 func loadPaired(root string) (string, ed25519.PrivateKey, error) {
-	plainID, err := read(filepath.Join(root, "node-id"))
+	plainID, err := read(nodeIDPath(root))
 	if err != nil && !errors.Is(err, errPaired) && !errors.Is(err, fs.ErrNotExist) {
 		return "", nil, err
 	}
 	entered := errors.Is(err, errPaired)
-	if err := privatefile.MkdirAll(credentials(root)); err != nil {
+	if err := privatefile.MkdirAll(CredentialsDir(root)); err != nil {
 		return "", nil, fmt.Errorf("credentials directory: %w", err)
 	}
 
@@ -75,8 +74,10 @@ func loadPaired(root string) (string, ed25519.PrivateKey, error) {
 
 // Commit puts the node in paired mode for good. Call it after every other
 // credential is stored and before any listener opens. Repeating it is safe.
-func (p *Paired) Commit() error {
-	path := filepath.Join(p.root, "node-id")
+func (p *Paired) Commit() error { return commit(p.root) }
+
+func commit(root string) error {
+	path := nodeIDPath(root)
 	if _, err := read(path); errors.Is(err, errPaired) {
 		return nil
 	}

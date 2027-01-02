@@ -23,6 +23,11 @@ var (
 	ErrUnavailable = errors.New("folder unavailable on the source")
 	// ErrObject means that no object matches an entry.
 	ErrObject = errors.New("object does not match its entry")
+	// ErrNotPaired means that the source gives this node no access.
+	ErrNotPaired = errors.New("not paired with the source")
+	// ErrChanged means that the source no longer publishes an object. Its next
+	// list names another revision or omits the file.
+	ErrChanged = errors.New("object no longer published")
 )
 
 // Remote talks to the source. It validates identities and complete pages.
