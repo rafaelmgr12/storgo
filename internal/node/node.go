@@ -21,8 +21,8 @@ import (
 
 var _ peer.Store = (*store.ObjectStore)(nil)
 
-// Node provides explicit-peer object replication over TCP. Node IDs are not
-// authenticated; use only on a trusted network. Automatic discovery and repair
+// Node provides explicit-peer object replication over TCP. In open mode, node
+// IDs are not authenticated; use it only on a trusted network. Automatic discovery and repair
 // are not provided.
 type Node struct {
 	ID         string
@@ -33,6 +33,7 @@ type Node struct {
 	cancelPull context.CancelFunc
 	pullDone   chan struct{}
 	folder     folderSync
+	paired     *pairedMode // Nil in open mode.
 
 	mu          sync.Mutex
 	replication ReplicationStats
@@ -51,10 +52,16 @@ type Options struct {
 	// SyncDest, SyncFrom and SyncFromID receive the folder of one node.
 	SyncDest, SyncFrom, SyncFromID string
 	Logger                         *slog.Logger
+	// Paired accepts only keys that were approved, over TLS. Every other
+	// option but SyncSource and Logger must be empty.
+	Paired bool
 }
 
 // NewWithOptions enables only the explicitly configured roles.
 func NewWithOptions(ctx context.Context, root, addr string, opts Options) (*Node, error) {
+	if opts.Paired {
+		return newPaired(ctx, root, addr, opts)
+	}
 	id, err := identity.Load(root)
 	if err != nil {
 		return nil, err
@@ -136,11 +143,14 @@ func (n *Node) Close() error {
 		n.cancelPull()
 	}
 	n.folder.stop()
-	err := n.listener.Close()
+	var err error
+	if n.listener != nil {
+		err = n.listener.Close()
+	}
 	if n.pullDone != nil {
 		<-n.pullDone
 	}
-	return errors.Join(err, n.folder.close(), n.publisher.close())
+	return errors.Join(err, n.folder.close(), n.publisher.close(), n.paired.close())
 }
 
 // Put writes a local object and returns its content identifier.
